@@ -30,6 +30,8 @@ namespace CoveHelper
         public bool OnBeta { get; set; }
         public bool CanSelfRestart { get; set; }
         public bool Checking { get; set; }
+        /// <summary>"beta" when BetaUpdates is on, else "stable".</summary>
+        public string Channel { get; set; }
     }
 
     /// <summary>
@@ -105,7 +107,8 @@ namespace CoveHelper
                 AutoUpdate = cfg.AutoUpdate,
                 AutoRestart = cfg.AutoRestart,
                 BetaUpdates = cfg.BetaUpdates,
-                OnBeta = InstalledVersion?.IsBeta ?? false
+                OnBeta = InstalledVersion?.IsBeta ?? false,
+                Channel = cfg.BetaUpdates ? "beta" : "stable"
             };
             if (me == null) { dto.LastResult = "Updater not running"; return dto; }
             dto.LatestSeenVersion = me._latestSeen;
@@ -115,6 +118,24 @@ namespace CoveHelper
             dto.Checking = me._checking;
             try { dto.RestartPending = me._appHost.HasPendingRestart; dto.CanSelfRestart = me._appHost.CanSelfRestart; } catch { }
             return dto;
+        }
+
+        /// <summary>Restart Emby on request (Cove). Returns null when restarting, else the reason it can't.</summary>
+        public static string RequestRestart(string user)
+        {
+            var me = _current;
+            if (me == null) return "Updater not running";
+            bool can;
+            try { can = me._appHost.CanSelfRestart; } catch (Exception ex) { return "Cannot determine restart support: " + ex.Message; }
+            if (!can) return "Emby cannot restart itself on this install (restart the container/service manually)";
+            me._logger.Info("CoveHelper: restart requested by {0} from Cove", string.IsNullOrEmpty(user) ? "unknown user" : user);
+            Task.Run(async () =>
+            {
+                await Task.Delay(1000).ConfigureAwait(false);
+                try { me._appHost.Restart(); }
+                catch (Exception ex) { me._logger.ErrorException("CoveHelper: requested restart failed", ex); }
+            });
+            return null;
         }
 
         /// <summary>Manual "Check now" from the settings page (installs even if AutoUpdate is off).</summary>

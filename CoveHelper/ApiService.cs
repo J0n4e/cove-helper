@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Model.Services;
@@ -53,6 +54,8 @@ namespace CoveHelper
     {
         public string Name { get; set; }
         public string Version { get; set; }
+        public string PluginId { get; set; }
+        public int SettingsSchema { get; set; }
         public string[] Capabilities { get; set; }
         public PauseKeeperInfoDto PauseKeeper { get; set; }
     }
@@ -69,8 +72,33 @@ namespace CoveHelper
     [Authenticated(Roles = "Admin")]
     public class PostCoveHelperUpdateCheck : IReturn<UpdateStatusDto> { }
 
-    public class CoveHelperService : IService
+    public class RestartDto
     {
+        public bool Restarting { get; set; }
+        public string Reason { get; set; }
+    }
+
+    [Route("/CoveHelper/Restart", "POST", Summary = "Restart Emby now")]
+    [Authenticated(Roles = "Admin")]
+    public class PostCoveHelperRestart : IReturn<RestartDto> { }
+
+    public class CoveHelperService : IService, IRequiresRequest
+    {
+        public const int SettingsSchemaVersion = 1;
+        private readonly IAuthorizationContext _authContext;
+
+        public CoveHelperService(IAuthorizationContext authContext) { _authContext = authContext; }
+
+        public IRequest Request { get; set; }
+
+        public object Post(PostCoveHelperRestart request)
+        {
+            string user = null;
+            try { user = _authContext.GetAuthorizationInfo(Request)?.User?.Name; } catch { }
+            var reason = UpdateManager.RequestRestart(user);
+            return reason == null ? new RestartDto { Restarting = true } : new RestartDto { Restarting = false, Reason = reason };
+        }
+
         public object Get(GetCoveHelperInfo request)
         {
             var s = PauseKeeperEntryPoint.Snapshot();
@@ -78,7 +106,9 @@ namespace CoveHelper
             {
                 Name = Plugin.PluginName,
                 Version = UpdateManager.InstalledVersionString,
-                Capabilities = new[] { "pauseKeeper", "autoUpdate" },
+                PluginId = Plugin.PluginGuid,
+                SettingsSchema = SettingsSchemaVersion,
+                Capabilities = new[] { "pauseKeeper", "autoUpdate", "manage" },
                 PauseKeeper = new PauseKeeperInfoDto
                 {
                     Enabled = s.Enabled,

@@ -13,6 +13,7 @@ namespace CoveHelper
     public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages, IHasThumbImage
     {
         public const string PluginName = "Cove Helper";
+        public const string PluginGuid = "4918235a-c0e2-445d-9b1d-8d8e8b9d472d";
         public static Plugin Instance { get; private set; }
 
         public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
@@ -31,7 +32,7 @@ namespace CoveHelper
 
         public ImageFormat ThumbImageFormat => ImageFormat.Png;
 
-        public override Guid Id => new Guid("4918235a-c0e2-445d-9b1d-8d8e8b9d472d");
+        public override Guid Id => new Guid(PluginGuid);
 
         public IEnumerable<PluginPageInfo> GetPages()
         {

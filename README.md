@@ -56,6 +56,31 @@ Each release carries `CoveHelper.dll` and `CoveHelper.dll.sig`: an RSA-3072 PKCS
 
 Publishing: set `Version`/`InformationalVersion` (e.g. `0.3.0-beta.2`) and `AssemblyVersion`/`FileVersion` (`0.3.0.0`) in `CoveHelper/CoveHelper.csproj`, commit, then `scripts/release.sh 0.3.0-beta.2 [notes.md]` (beta → pre-release) or `scripts/release.sh 0.3.0` (official → latest).
 
+## API for Cove
+
+All endpoints need an Emby access token (`X-Emby-Token`). Field names are stable.
+
+- `GET /CoveHelper/Info` (any signed-in user)
+  `{"Name","Version","PluginId":"4918235a-c0e2-445d-9b1d-8d8e8b9d472d","SettingsSchema":1,"Capabilities":["pauseKeeper","autoUpdate","manage"],"PauseKeeper":{"Enabled","Running","MaxPauseMinutes","StopPlayerAtMax","SessionsKeptAlive","PlayersStopped","PausedNow"}}`
+- `GET /CoveHelper/Status` (admin)
+  `{"Name","Version","PauseKeeper":{"Running","Enabled","MaxPauseMinutes","StartedUtc","SessionsKeptAlive","TotalPings","LastPingUtc","PlayersStopped","LastStopUtc","StopPlayerAtMax","Paused":[{"User","Device","Client","Item","PausedMinutes","Pings"}]},"Update":{"InstalledVersion","LatestSeenVersion","LastCheckUtc","LastResult","PendingVersion","RestartPending","AutoUpdate","AutoRestart","BetaUpdates","Channel":"stable|beta","OnBeta","CanSelfRestart","Checking"}}`
+- `POST /CoveHelper/Update/Check` (admin) – checks now (installs even if AutoUpdate is off); returns the `Update` object above.
+- `POST /CoveHelper/Restart` (admin) – `{"Restarting":true}` (Emby restarts ~1 s later) or `{"Restarting":false,"Reason":"..."}` when Emby can't restart itself.
+
+Settings are read/written with Emby's own `GET` / `POST /Plugins/4918235a-c0e2-445d-9b1d-8d8e8b9d472d/Configuration` (POST the full object). `SettingsSchema` in `/CoveHelper/Info` is bumped when these change:
+
+| Property | Type | Default |
+|---|---|---|
+| `Enabled` | bool | `true` |
+| `MaxPauseMinutes` | int | `120` |
+| `VerboseLogging` | bool | `false` |
+| `StopPlayerAtMax` | bool | `true` |
+| `ShowStopMessage` | bool | `true` |
+| `StopMessage` | string | `"Playback stopped after a long pause."` |
+| `AutoUpdate` | bool | `true` |
+| `AutoRestart` | bool | `true` |
+| `BetaUpdates` | bool | `false` |
+
 ## Remove
 
 Delete `CoveHelper.dll` (and any `CoveHelper.dll.new`) from `/mnt/user/appdata/emby/plugins` and restart Emby. Its settings file in `plugins/configurations/` can be deleted too.
