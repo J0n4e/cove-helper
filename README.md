@@ -13,7 +13,7 @@ Formerly **Pause Keeper** (v0.1–v0.2). All Pause Keeper features are included 
 - **Automatic updates** – 2 minutes after Emby starts and then every 6 hours it checks the latest GitHub release of this repo. A newer version is installed only if its signature is valid (see below). Emby then shows "restart required"; with *Restart Emby automatically* on, Cove Helper restarts Emby as soon as nobody is playing anything.
 - **Info for apps** – `GET /CoveHelper/Info` (any signed-in user) tells Cove the version and capabilities:
   ```json
-  {"Name":"Cove Helper","Version":"0.3.0-beta.5","Capabilities":["pauseKeeper","autoUpdate","manage","resumeKeeper","subtitleWatcher","newItems"],
+  {"Name":"Cove Helper","Version":"0.3.0-beta.6","Capabilities":["pauseKeeper","autoUpdate","manage","resumeKeeper","subtitleWatcher","newItems"],
    "PauseKeeper":{"Enabled":true,"Running":true,"MaxPauseMinutes":120,"StopPlayerAtMax":true,
                   "SessionsKeptAlive":3,"PlayersStopped":0,"PausedNow":1}}
   ```
@@ -22,7 +22,7 @@ Formerly **Pause Keeper** (v0.1–v0.2). All Pause Keeper features are included 
 ## Install (Unraid / Docker, once)
 
 1. **Delete the old `PauseKeeper.dll`** from `/mnt/user/appdata/emby/plugins` (Pause Keeper and Cove Helper must not run together – both would keep sessions alive and stop players).
-2. Copy `CoveHelper.dll` (from the [latest release](https://github.com/J0n4e/cove-helper/releases/latest)) to `/mnt/user/appdata/emby/plugins` (`/config/plugins` inside the container).
+2. Copy `CoveHelper.dll` (from the [releases](https://github.com/J0n4e/cove-helper/releases), betas only until 0.3.0 is released) to `/mnt/user/appdata/emby/plugins` (`/config/plugins` inside the container).
 3. Restart the Emby container once.
 4. Dashboard → Plugins → **Cove Helper**: the status boxes show "Running" and the installed version. If you still see an old page, reload with ⌘⇧R or use a private window (browser cache).
 
@@ -49,7 +49,7 @@ Old Pause Keeper settings are not carried over (new plugin ID); the defaults are
 
 Releases are either **official** (`vX.Y.Z`, the GitHub "latest" release) or **beta** (`vX.Y.Z-beta.N`, GitHub pre-release, never "latest").
 
-- *Get beta versions* **off** (default): only official releases are installed (`/releases/latest`).
+- *Get beta versions* **off** (default): only official releases are installed (the latest non-beta release).
 - **On**: the newest non-draft release including pre-releases is installed (`/releases?per_page=20`).
 - Order: `0.3.0-beta.1 < 0.3.0-beta.2 < … < 0.3.0 < 0.3.1-beta.1`. A beta is older than the final release of the same number.
 - Turning betas off while running a beta never downgrades: you stay on the beta ("You're on a beta; the next official release will replace it") until an official release newer than it appears.
