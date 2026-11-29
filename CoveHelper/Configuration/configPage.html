@@ -74,6 +74,16 @@
           <label><input is="emby-checkbox" type="checkbox" id="swEnabled" /><span>Watch for new subtitle files</span></label>
           <div class="fieldDescription checkboxFieldDescription">Library folders are re-read every 30 minutes and when you save here.</div>
         </div>
+        <h2 style="margin-top:2em;">New Items</h2>
+        <p>Tells apps (Cove) right away when a movie, an episode or a new series is added. Waits until Emby has finished reading the item (metadata, media info), merges the same title found in several libraries into one event, and sends each user only what they can see. The last 200 events are kept so apps can catch up after being offline.</p>
+        <div class="paperList" style="padding:1em;margin:1em 0;"><div id="niStatusLine">Loading…</div></div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="niEnabled" /><span>Notify apps about new items</span></label>
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="number" id="niDelay" min="5" max="3600" label="Settle time (seconds):" />
+          <div class="fieldDescription">An item is announced this long after its last change. Items settled within 10 seconds of each other go out as one message.</div>
+        </div>
         <div>
           <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
         </div>

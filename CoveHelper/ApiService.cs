@@ -37,6 +37,7 @@ namespace CoveHelper
         public StatusDto PauseKeeper { get; set; }
         public ResumeKeeperStatusDto ResumeKeeper { get; set; }
         public SubtitleWatcherStatusDto SubtitleWatcher { get; set; }
+        public NewItemsStatusDto NewItems { get; set; }
         public UpdateStatusDto Update { get; set; }
     }
 
@@ -67,6 +68,23 @@ namespace CoveHelper
         public long Scans { get; set; }
     }
 
+    public class NewItemsInfoDto
+    {
+        public bool Enabled { get; set; }
+        public int DelaySeconds { get; set; }
+        public long Sent { get; set; }
+    }
+
+    [Route("/CoveHelper/Added", "GET", Summary = "Recently added items visible to the calling user, newest first")]
+    [Authenticated]
+    public class GetCoveHelperAdded : IReturn<AddedResponse>
+    {
+        [ApiMember(Name = "since", Description = "ISO-8601; only events after this time", IsRequired = false, DataType = "string", ParameterType = "query", Verb = "GET")]
+        public string Since { get; set; }
+        [ApiMember(Name = "limit", Description = "Max items (default 50, max 200)", IsRequired = false, DataType = "int", ParameterType = "query", Verb = "GET")]
+        public int? Limit { get; set; }
+    }
+
     public class InfoDto
     {
         public string Name { get; set; }
@@ -77,6 +95,7 @@ namespace CoveHelper
         public PauseKeeperInfoDto PauseKeeper { get; set; }
         public ResumeKeeperInfoDto ResumeKeeper { get; set; }
         public SubtitleWatcherInfoDto SubtitleWatcher { get; set; }
+        public NewItemsInfoDto NewItems { get; set; }
     }
 
     [Route("/CoveHelper/Info", "GET", Summary = "Cove Helper info for apps")]
@@ -103,7 +122,7 @@ namespace CoveHelper
 
     public class CoveHelperService : IService, IRequiresRequest
     {
-        public const int SettingsSchemaVersion = 1;
+        public const int SettingsSchemaVersion = 2;
         private readonly IAuthorizationContext _authContext;
 
         public CoveHelperService(IAuthorizationContext authContext) { _authContext = authContext; }
@@ -126,6 +145,8 @@ namespace CoveHelper
             var caps = new System.Collections.Generic.List<string> { "pauseKeeper", "autoUpdate", "manage" };
             if (rk.Enabled) caps.Add("resumeKeeper");
             if (sw.Enabled) caps.Add("subtitleWatcher");
+            var ni = NewItemsWatcher.Snapshot();
+            if (ni.Enabled) caps.Add("newItems");
             return new InfoDto
             {
                 Name = Plugin.PluginName,
@@ -144,7 +165,8 @@ namespace CoveHelper
                     PausedNow = s.Paused?.Length ?? 0
                 },
                 ResumeKeeper = new ResumeKeeperInfoDto { Enabled = rk.Enabled, MinResumeSeconds = rk.MinResumeSeconds, ResumePointsKept = rk.ResumePointsKept },
-                SubtitleWatcher = new SubtitleWatcherInfoDto { Enabled = sw.Enabled, Running = sw.Running, Folders = sw.Folders, Scans = sw.Scans }
+                SubtitleWatcher = new SubtitleWatcherInfoDto { Enabled = sw.Enabled, Running = sw.Running, Folders = sw.Folders, Scans = sw.Scans },
+                NewItems = new NewItemsInfoDto { Enabled = ni.Enabled, DelaySeconds = ni.DelaySeconds, Sent = ni.Sent }
             };
         }
 
@@ -155,8 +177,23 @@ namespace CoveHelper
             PauseKeeper = PauseKeeperEntryPoint.Snapshot(),
             ResumeKeeper = CoveHelper.ResumeKeeper.Snapshot(),
             SubtitleWatcher = CoveHelper.SubtitleWatcher.Snapshot(),
+            NewItems = NewItemsWatcher.Snapshot(),
             Update = UpdateManager.Snapshot()
         };
+
+        public object Get(GetCoveHelperAdded request)
+        {
+            MediaBrowser.Controller.Entities.User user = null;
+            try { user = _authContext.GetAuthorizationInfo(Request)?.User; } catch { }
+            DateTimeOffset? since = null;
+            if (!string.IsNullOrWhiteSpace(request.Since) && DateTimeOffset.TryParse(request.Since, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var s)) since = s;
+            return new AddedResponse
+            {
+                Items = NewItemsWatcher.Added(user, since, request.Limit ?? 50),
+                Now = NewItemsWatcher.Iso(DateTimeOffset.UtcNow)
+            };
+        }
 
         public async Task<object> Post(PostCoveHelperUpdateCheck request) => await UpdateManager.CheckNowAsync().ConfigureAwait(false);
     }

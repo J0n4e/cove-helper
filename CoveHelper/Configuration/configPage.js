@@ -37,6 +37,12 @@ define(['loading'], function (loading) {
                     + ' · ' + esc(sw.Scans || 0) + ' item scan(s)'
                     + (swl ? ' · last ' + esc(dateTime(swl.Utc)) + ': ' + esc(swl.File) + ' → ' + esc(swl.Item) : '')
                     + (sw.Error ? '<br/><span style="color:#e53935;">Subtitle watcher: ' + esc(sw.Error) + '</span>' : '');
+                var ni = all.NewItems || {};
+                view.querySelector('#niStatusLine').innerHTML = (!ni.Running ? '<span style="color:#e53935;">&#9679;</span> <b>Not running</b> — restart the server.'
+                        : (!ni.Enabled ? '<span style="color:#fb8c00;">&#9679;</span> <b>Off</b>' : '<span style="color:#43a047;">&#9679;</span> <b>On</b>'))
+                    + ' · ' + esc(ni.Pending || 0) + ' waiting · ' + esc(ni.Sent || 0) + ' sent · ' + esc(ni.Deduplicated || 0) + ' duplicate(s) merged'
+                    + (ni.LastSentUtc ? ' · last ' + esc(dateTime(ni.LastSentUtc)) + (ni.LastItem ? ' (' + esc(ni.LastItem) + ')' : '') : '')
+                    + (ni.Error ? '<br/><span style="color:#e53935;">' + esc(ni.Error) + '</span>' : '');
                 var s = all.PauseKeeper || {};
                 var line = view.querySelector('#pkStatusLine');
                 if (!s.Running) {
@@ -88,6 +94,8 @@ define(['loading'], function (loading) {
                 view.querySelector('#rkEnabled').checked = c.KeepShortResume !== false;
                 view.querySelector('#rkMinSeconds').value = (c.MinResumeSeconds == null ? 60 : c.MinResumeSeconds);
                 view.querySelector('#swEnabled').checked = c.WatchSubtitles !== false;
+                view.querySelector('#niEnabled').checked = c.NotifyNewItems !== false;
+                view.querySelector('#niDelay').value = (c.NotifyDelaySeconds == null ? 60 : c.NotifyDelaySeconds);
                 loading.hide();
             });
         });
@@ -110,6 +118,9 @@ define(['loading'], function (loading) {
                 var ms = parseInt(view.querySelector('#rkMinSeconds').value, 10);
                 c.MinResumeSeconds = isNaN(ms) || ms < 1 ? 60 : ms;
                 c.WatchSubtitles = view.querySelector('#swEnabled').checked;
+                c.NotifyNewItems = view.querySelector('#niEnabled').checked;
+                var nd = parseInt(view.querySelector('#niDelay').value, 10);
+                c.NotifyDelaySeconds = isNaN(nd) || nd < 5 ? 60 : Math.min(nd, 3600);
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);
                 });

@@ -24,6 +24,12 @@ namespace CoveHelper.Configuration
         /// <summary>Scan an item when a subtitle file appears next to its video.</summary>
         public bool WatchSubtitles { get; set; } = true;
 
+        // ---- New Items ----
+        /// <summary>Push "item added" events (movies, episodes, new series) to apps over Emby's WebSocket.</summary>
+        public bool NotifyNewItems { get; set; } = true;
+        /// <summary>Settle time: send this many seconds after the last change of a new item (metadata, ffprobe).</summary>
+        public int NotifyDelaySeconds { get; set; } = 60;
+
         // ---- Updates ----
         /// <summary>Check GitHub releases and install signed updates automatically.</summary>
         public bool AutoUpdate { get; set; } = true;
