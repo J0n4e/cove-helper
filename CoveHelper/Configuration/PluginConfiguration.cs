@@ -30,6 +30,12 @@ namespace CoveHelper.Configuration
         /// <summary>Settle time: send this many seconds after the last change of a new item (metadata, ffprobe).</summary>
         public int NotifyDelaySeconds { get; set; } = 60;
 
+        // ---- Marker Filler ----
+        /// <summary>Add missing intro/credits markers (chapter names, season median) to Emby's chapter store.</summary>
+        public bool FillMarkers { get; set; } = true;
+        /// <summary>Episodes without credits: use the median credits lead of ≥ 3 season siblings of similar runtime.</summary>
+        public bool FillCreditsFromSeason { get; set; } = true;
+
         // ---- Updates ----
         /// <summary>Check GitHub releases and install signed updates automatically.</summary>
         public bool AutoUpdate { get; set; } = true;

@@ -43,6 +43,12 @@ define(['loading'], function (loading) {
                     + ' · ' + esc(ni.Pending || 0) + ' waiting · ' + esc(ni.Sent || 0) + ' sent · ' + esc(ni.Deduplicated || 0) + ' duplicate(s) merged'
                     + (ni.LastSentUtc ? ' · last ' + esc(dateTime(ni.LastSentUtc)) + (ni.LastItem ? ' (' + esc(ni.LastItem) + ')' : '') : '')
                     + (ni.Error ? '<br/><span style="color:#e53935;">' + esc(ni.Error) + '</span>' : '');
+                var mk = all.Markers || {};
+                view.querySelector('#mkStatusLine').innerHTML = (!mk.Running ? '<span style="color:#e53935;">&#9679;</span> <b>Not running</b> — restart the server.'
+                        : (!mk.Enabled ? '<span style="color:#fb8c00;">&#9679;</span> <b>Off</b>' : '<span style="color:#43a047;">&#9679;</span> <b>' + (mk.Busy ? 'Running now…' : 'On') + '</b>'))
+                    + ' · ' + esc(mk.IntrosFilled || 0) + ' intro(s) and ' + esc(mk.CreditsFilled || 0) + ' credits marker(s) added'
+                    + ' · last run ' + esc(dateTime(mk.LastRunUtc)) + (mk.LastRunUtc ? ' (' + esc(mk.LastRunItems || 0) + ' checked, +' + esc(mk.LastRunIntros || 0) + ' intro, +' + esc(mk.LastRunCredits || 0) + ' credits)' : '')
+                    + (mk.Error ? '<br/><span style="color:#e53935;">' + esc(mk.Error) + '</span>' : '');
                 var s = all.PauseKeeper || {};
                 var line = view.querySelector('#pkStatusLine');
                 if (!s.Running) {
@@ -74,6 +80,18 @@ define(['loading'], function (loading) {
             });
         });
 
+        view.querySelector('#mkRun').addEventListener('click', function () {
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('CoveHelper/Markers/Run'), dataType: 'json' }).then(refreshStatus, refreshStatus);
+        });
+        view.querySelector('#mkUndo').addEventListener('click', function () {
+            if (!confirm('Remove every marker Cove Helper added and turn the Marker Filler off?')) return;
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('CoveHelper/Markers/Undo'), dataType: 'json' }).then(function (r) {
+                alert((r.MarkersRemoved || 0) + ' marker(s) removed from ' + (r.ItemsChanged || 0) + ' item(s).' + (r.Error ? ' Error: ' + r.Error : ''));
+                view.querySelector('#mkEnabled').checked = false;
+                refreshStatus();
+            });
+        });
+
         view.addEventListener('viewhide', function () { if (timer) { clearInterval(timer); timer = null; } });
 
         view.addEventListener('viewshow', function () {
@@ -96,6 +114,8 @@ define(['loading'], function (loading) {
                 view.querySelector('#swEnabled').checked = c.WatchSubtitles !== false;
                 view.querySelector('#niEnabled').checked = c.NotifyNewItems !== false;
                 view.querySelector('#niDelay').value = (c.NotifyDelaySeconds == null ? 60 : c.NotifyDelaySeconds);
+                view.querySelector('#mkEnabled').checked = c.FillMarkers !== false;
+                view.querySelector('#mkSeason').checked = c.FillCreditsFromSeason !== false;
                 loading.hide();
             });
         });
@@ -121,6 +141,8 @@ define(['loading'], function (loading) {
                 c.NotifyNewItems = view.querySelector('#niEnabled').checked;
                 var nd = parseInt(view.querySelector('#niDelay').value, 10);
                 c.NotifyDelaySeconds = isNaN(nd) || nd < 5 ? 60 : Math.min(nd, 3600);
+                c.FillMarkers = view.querySelector('#mkEnabled').checked;
+                c.FillCreditsFromSeason = view.querySelector('#mkSeason').checked;
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);
                 });

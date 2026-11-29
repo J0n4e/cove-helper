@@ -84,6 +84,19 @@
           <input is="emby-input" type="number" id="niDelay" min="5" max="3600" label="Settle time (seconds):" />
           <div class="fieldDescription">An item is announced this long after its last change. Items settled within 10 seconds of each other go out as one message.</div>
         </div>
+        <h2 style="margin-top:2em;">Marker Filler</h2>
+        <p>Adds MISSING intro and credits markers so "Skip intro" and "Up next" work in more apps: from chapter names in the file (Intro, Opening, Vorspann … / Credits, End Credits, Outro, Abspann, Générique, Napisy, Титры …) and, for episodes without credits, from the rest of the season (median time before the end of at least 3 episodes of similar length). Existing markers are never changed. Runs daily (Scheduled Tasks → "Cove Helper: fill missing markers") and 10 minutes after new or changed items.</p>
+        <div class="paperList" style="padding:1em;margin:1em 0;"><div id="mkStatusLine">Loading…</div>
+          <div style="margin-top:.75em;"><button is="emby-button" type="button" id="mkRun" class="raised"><span>Run now</span></button>
+          <button is="emby-button" type="button" id="mkUndo" class="raised"><span>Remove added markers</span></button></div>
+          <div class="fieldDescription" style="margin-top:.5em;">"Remove added markers" deletes only markers Cove Helper added and turns the Marker Filler off.</div></div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="mkEnabled" /><span>Fill missing markers</span></label>
+        </div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="mkSeason" /><span>Guess episode credits from the season</span></label>
+          <div class="fieldDescription checkboxFieldDescription">Only when at least 3 other episodes of the season have a credits marker and this episode's length is within 10 % of theirs.</div>
+        </div>
         <div>
           <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
         </div>

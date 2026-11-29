@@ -101,6 +101,18 @@ Settings are read/written with Emby's own `GET` / `POST /Plugins/4918235a-c0e2-4
 | `AutoRestart` | bool | `true` |
 | `BetaUpdates` | bool | `false` |
 
+## Marker Filler (0.3.0-beta.7)
+
+Adds **missing** intro / credits markers to Emby's own chapter store (`IItemRepository.SaveChapters`), so every client that reads `Chapters[].MarkerType` (`IntroStart`, `IntroEnd`, `CreditsStart`) via `/Users/{u}/Items/{id}?Fields=Chapters` benefits. Existing markers are never changed.
+
+- Sources, in order: (1) chapter names in the file — intro: Intro, Opening, Opening Credits, Vorspann, Sigla … (first 35 %, 5 s–5 min, end = next chapter); credits: Credits, End Credits, Outro, Ending, Abspann, Générique, Generico, Aftiteling, Napisy, Титры … (second half, at most max(10 min, 25 %) before the end). (2) Episodes still without credits: median "seconds before the end" of ≥ 3 other episodes of the same season (not season guesses themselves) whose runtime is within ±10 %, and only when this episode is within ±10 % too. No audio fingerprinting.
+- Runs as scheduled task **Cove Helper: fill missing markers** (daily 04:00, Dashboard → Scheduled Tasks) and 10 min after the last new/changed movie or episode.
+- Settings: `FillMarkers` (default on), `FillCreditsFromSeason` (default on).
+- Every added marker is recorded in the plugin data folder (`markers.json`). `POST /CoveHelper/Markers/Undo` (admin) removes only those and turns `FillMarkers` off → `{ItemsChanged, MarkersRemoved, FillMarkersTurnedOff, Error}`.
+- `POST /CoveHelper/Markers/Run` (admin) queues the task; `GET /CoveHelper/Markers/{itemId}` (admin) → `{ItemId, IntroStart, IntroEnd, CreditsStart (seconds), IntroSource, CreditsSource}` (`emby` | `chapterName` | `season`).
+- Info: capability `markers` while on, block `Markers {Enabled, FillCreditsFromSeason, IntrosFilled, CreditsFilled, LastRunUtc}`; Status: `Markers {Enabled, FillCreditsFromSeason, Running, Busy, IntrosFilled, CreditsFilled, LastRunUtc, LastRunItems, LastRunIntros, LastRunCredits, Error}`. SettingsSchema is now 3.
+- Note: Emby's metadata refresh and its "Detect Episode Intros" task rewrite an item's chapter list and can drop plugin-added markers; the next run adds them again.
+
 ## Remove
 
 Delete `CoveHelper.dll` (and any `CoveHelper.dll.new`) from `/mnt/user/appdata/emby/plugins` and restart Emby. Its settings file in `plugins/configurations/` can be deleted too.

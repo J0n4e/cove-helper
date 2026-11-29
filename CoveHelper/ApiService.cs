@@ -38,6 +38,7 @@ namespace CoveHelper
         public ResumeKeeperStatusDto ResumeKeeper { get; set; }
         public SubtitleWatcherStatusDto SubtitleWatcher { get; set; }
         public NewItemsStatusDto NewItems { get; set; }
+        public MarkersStatusDto Markers { get; set; }
         public UpdateStatusDto Update { get; set; }
     }
 
@@ -75,6 +76,31 @@ namespace CoveHelper
         public long Sent { get; set; }
     }
 
+    public class MarkersInfoDto
+    {
+        public bool Enabled { get; set; }
+        public bool FillCreditsFromSeason { get; set; }
+        public int IntrosFilled { get; set; }
+        public int CreditsFilled { get; set; }
+        public string LastRunUtc { get; set; }
+    }
+
+    [Route("/CoveHelper/Markers/Undo", "POST", Summary = "Remove every marker Cove Helper added and turn FillMarkers off")]
+    [Authenticated(Roles = "Admin")]
+    public class PostCoveHelperMarkersUndo : IReturn<UndoMarkersDto> { }
+
+    [Route("/CoveHelper/Markers/Run", "POST", Summary = "Run 'Cove Helper: fill missing markers' now")]
+    [Authenticated(Roles = "Admin")]
+    public class PostCoveHelperMarkersRun : IReturn<MarkersStatusDto> { }
+
+    [Route("/CoveHelper/Markers/{ItemId}", "GET", Summary = "Intro/credits markers of one item (seconds) and where they came from")]
+    [Authenticated(Roles = "Admin")]
+    public class GetCoveHelperMarkers : IReturn<ItemMarkersDto>
+    {
+        [ApiMember(Name = "ItemId", IsRequired = true, DataType = "string", ParameterType = "path", Verb = "GET")]
+        public string ItemId { get; set; }
+    }
+
     [Route("/CoveHelper/Added", "GET", Summary = "Recently added items visible to the calling user, newest first")]
     [Authenticated]
     public class GetCoveHelperAdded : IReturn<AddedResponse>
@@ -96,6 +122,7 @@ namespace CoveHelper
         public ResumeKeeperInfoDto ResumeKeeper { get; set; }
         public SubtitleWatcherInfoDto SubtitleWatcher { get; set; }
         public NewItemsInfoDto NewItems { get; set; }
+        public MarkersInfoDto Markers { get; set; }
     }
 
     [Route("/CoveHelper/Info", "GET", Summary = "Cove Helper info for apps")]
@@ -122,7 +149,7 @@ namespace CoveHelper
 
     public class CoveHelperService : IService, IRequiresRequest
     {
-        public const int SettingsSchemaVersion = 2;
+        public const int SettingsSchemaVersion = 3;
         private readonly IAuthorizationContext _authContext;
 
         public CoveHelperService(IAuthorizationContext authContext) { _authContext = authContext; }
@@ -147,6 +174,8 @@ namespace CoveHelper
             if (sw.Enabled) caps.Add("subtitleWatcher");
             var ni = NewItemsWatcher.Snapshot();
             if (ni.Enabled) caps.Add("newItems");
+            var mk = MarkerFiller.Snapshot();
+            if (mk.Enabled) caps.Add("markers");
             return new InfoDto
             {
                 Name = Plugin.PluginName,
@@ -166,7 +195,8 @@ namespace CoveHelper
                 },
                 ResumeKeeper = new ResumeKeeperInfoDto { Enabled = rk.Enabled, MinResumeSeconds = rk.MinResumeSeconds, ResumePointsKept = rk.ResumePointsKept },
                 SubtitleWatcher = new SubtitleWatcherInfoDto { Enabled = sw.Enabled, Running = sw.Running, Folders = sw.Folders, Scans = sw.Scans },
-                NewItems = new NewItemsInfoDto { Enabled = ni.Enabled, DelaySeconds = ni.DelaySeconds, Sent = ni.Sent }
+                NewItems = new NewItemsInfoDto { Enabled = ni.Enabled, DelaySeconds = ni.DelaySeconds, Sent = ni.Sent },
+                Markers = new MarkersInfoDto { Enabled = mk.Enabled, FillCreditsFromSeason = mk.FillCreditsFromSeason, IntrosFilled = mk.IntrosFilled, CreditsFilled = mk.CreditsFilled, LastRunUtc = mk.LastRunUtc }
             };
         }
 
@@ -178,6 +208,7 @@ namespace CoveHelper
             ResumeKeeper = CoveHelper.ResumeKeeper.Snapshot(),
             SubtitleWatcher = CoveHelper.SubtitleWatcher.Snapshot(),
             NewItems = NewItemsWatcher.Snapshot(),
+            Markers = MarkerFiller.Snapshot(),
             Update = UpdateManager.Snapshot()
         };
 
@@ -194,6 +225,16 @@ namespace CoveHelper
                 Now = NewItemsWatcher.Iso(DateTimeOffset.UtcNow)
             };
         }
+
+        public object Post(PostCoveHelperMarkersUndo request) => MarkerFiller.Undo();
+
+        public object Post(PostCoveHelperMarkersRun request)
+        {
+            MarkerFiller.QueueNow();
+            return MarkerFiller.Snapshot();
+        }
+
+        public object Get(GetCoveHelperMarkers request) => MarkerFiller.ForItem(request.ItemId);
 
         public async Task<object> Post(PostCoveHelperUpdateCheck request) => await UpdateManager.CheckNowAsync().ConfigureAwait(false);
     }
