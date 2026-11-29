@@ -57,6 +57,23 @@
         <div class="checkboxContainer checkboxContainer-withDescription">
           <label><input is="emby-checkbox" type="checkbox" id="pkVerbose" /><span>Verbose logging</span></label>
         </div>
+        <h2 style="margin-top:2em;">Resume Keeper</h2>
+        <p>Emby forgets the position when you stop before the library's "min resume percentage" (Library → Advanced). Resume Keeper puts it back, so the item shows in Continue Watching on every device. Played status is never changed.</p>
+        <div class="paperList" style="padding:1em;margin:1em 0;"><div id="rkStatusLine">Loading…</div></div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="rkEnabled" /><span>Keep short resume points</span></label>
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="number" id="rkMinSeconds" min="1" max="3600" label="Minimum position (seconds):" />
+          <div class="fieldDescription">Positions shorter than this are not kept (e.g. a quick look at the opening).</div>
+        </div>
+        <h2 style="margin-top:2em;">Subtitle Watcher</h2>
+        <p>When a subtitle file (.srt .ass .ssa .vtt .sub .idx .sup .smi) appears next to a video in a library folder, that one item is scanned (like "Scan for new and updated files"; metadata and images are not replaced) about 10 seconds later.</p>
+        <div class="paperList" style="padding:1em;margin:1em 0;"><div id="swStatusLine">Loading…</div></div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="swEnabled" /><span>Watch for new subtitle files</span></label>
+          <div class="fieldDescription checkboxFieldDescription">Library folders are re-read every 30 minutes and when you save here.</div>
+        </div>
         <div>
           <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
         </div>

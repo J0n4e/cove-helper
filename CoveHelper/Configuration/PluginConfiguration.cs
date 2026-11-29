@@ -14,6 +14,16 @@ namespace CoveHelper.Configuration
         public bool ShowStopMessage { get; set; } = true;
         public string StopMessage { get; set; } = "Playback stopped after a long pause.";
 
+        // ---- Resume Keeper ----
+        /// <summary>Keep resume points below the library's "min resume percentage".</summary>
+        public bool KeepShortResume { get; set; } = true;
+        /// <summary>Only keep positions of at least this many seconds.</summary>
+        public int MinResumeSeconds { get; set; } = 60;
+
+        // ---- Subtitle Watcher ----
+        /// <summary>Scan an item when a subtitle file appears next to its video.</summary>
+        public bool WatchSubtitles { get; set; } = true;
+
         // ---- Updates ----
         /// <summary>Check GitHub releases and install signed updates automatically.</summary>
         public bool AutoUpdate { get; set; } = true;

@@ -25,12 +25,18 @@ namespace CoveHelper
         public override string Name => PluginName;
 
         public override string Description =>
-            "Server helper for the Cove app (works with every client): keeps paused sessions alive, updates itself from signed GitHub releases.";
+            "Server helper for the Cove app (works with every client): keeps paused sessions alive, keeps short resume points, scans new subtitle files, updates itself from signed GitHub releases.";
 
         /// <summary>The Cove app icon on the plugin's tile in Dashboard → Plugins.</summary>
         public Stream GetThumbImage() => GetType().Assembly.GetManifestResourceStream(GetType().Namespace + ".thumb.png");
 
         public ImageFormat ThumbImageFormat => ImageFormat.Png;
+
+        public override void UpdateConfiguration(BasePluginConfiguration configuration)
+        {
+            base.UpdateConfiguration(configuration);
+            try { SubtitleWatcher.Reconfigure(); } catch { }
+        }
 
         public override Guid Id => new Guid(PluginGuid);
 

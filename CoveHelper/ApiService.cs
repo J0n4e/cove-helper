@@ -35,6 +35,8 @@ namespace CoveHelper
         public string Name { get; set; }
         public string Version { get; set; }
         public StatusDto PauseKeeper { get; set; }
+        public ResumeKeeperStatusDto ResumeKeeper { get; set; }
+        public SubtitleWatcherStatusDto SubtitleWatcher { get; set; }
         public UpdateStatusDto Update { get; set; }
     }
 
@@ -50,6 +52,21 @@ namespace CoveHelper
         public int PausedNow { get; set; }
     }
 
+    public class ResumeKeeperInfoDto
+    {
+        public bool Enabled { get; set; }
+        public int MinResumeSeconds { get; set; }
+        public long ResumePointsKept { get; set; }
+    }
+
+    public class SubtitleWatcherInfoDto
+    {
+        public bool Enabled { get; set; }
+        public bool Running { get; set; }
+        public int Folders { get; set; }
+        public long Scans { get; set; }
+    }
+
     public class InfoDto
     {
         public string Name { get; set; }
@@ -58,6 +75,8 @@ namespace CoveHelper
         public int SettingsSchema { get; set; }
         public string[] Capabilities { get; set; }
         public PauseKeeperInfoDto PauseKeeper { get; set; }
+        public ResumeKeeperInfoDto ResumeKeeper { get; set; }
+        public SubtitleWatcherInfoDto SubtitleWatcher { get; set; }
     }
 
     [Route("/CoveHelper/Info", "GET", Summary = "Cove Helper info for apps")]
@@ -102,13 +121,18 @@ namespace CoveHelper
         public object Get(GetCoveHelperInfo request)
         {
             var s = PauseKeeperEntryPoint.Snapshot();
+            var rk = CoveHelper.ResumeKeeper.Snapshot();
+            var sw = CoveHelper.SubtitleWatcher.Snapshot();
+            var caps = new System.Collections.Generic.List<string> { "pauseKeeper", "autoUpdate", "manage" };
+            if (rk.Enabled) caps.Add("resumeKeeper");
+            if (sw.Enabled) caps.Add("subtitleWatcher");
             return new InfoDto
             {
                 Name = Plugin.PluginName,
                 Version = UpdateManager.InstalledVersionString,
                 PluginId = Plugin.PluginGuid,
                 SettingsSchema = SettingsSchemaVersion,
-                Capabilities = new[] { "pauseKeeper", "autoUpdate", "manage" },
+                Capabilities = caps.ToArray(),
                 PauseKeeper = new PauseKeeperInfoDto
                 {
                     Enabled = s.Enabled,
@@ -118,7 +142,9 @@ namespace CoveHelper
                     SessionsKeptAlive = s.SessionsKeptAlive,
                     PlayersStopped = s.PlayersStopped,
                     PausedNow = s.Paused?.Length ?? 0
-                }
+                },
+                ResumeKeeper = new ResumeKeeperInfoDto { Enabled = rk.Enabled, MinResumeSeconds = rk.MinResumeSeconds, ResumePointsKept = rk.ResumePointsKept },
+                SubtitleWatcher = new SubtitleWatcherInfoDto { Enabled = sw.Enabled, Running = sw.Running, Folders = sw.Folders, Scans = sw.Scans }
             };
         }
 
@@ -127,6 +153,8 @@ namespace CoveHelper
             Name = Plugin.PluginName,
             Version = UpdateManager.InstalledVersionString,
             PauseKeeper = PauseKeeperEntryPoint.Snapshot(),
+            ResumeKeeper = CoveHelper.ResumeKeeper.Snapshot(),
+            SubtitleWatcher = CoveHelper.SubtitleWatcher.Snapshot(),
             Update = UpdateManager.Snapshot()
         };
 

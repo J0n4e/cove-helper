@@ -22,6 +22,21 @@ define(['loading'], function (loading) {
         function refreshStatus() {
             ApiClient.getJSON(ApiClient.getUrl('CoveHelper/Status')).then(function (all) {
                 renderUpdate(all.Update);
+                var rk = all.ResumeKeeper || {};
+                view.querySelector('#rkStatusLine').innerHTML = !rk.Running
+                    ? '<span style="color:#e53935;">&#9679;</span> <b>Not running</b> — restart the server.'
+                    : (!rk.Enabled ? '<span style="color:#fb8c00;">&#9679;</span> <b>Off</b>'
+                        : '<span style="color:#43a047;">&#9679;</span> <b>On</b>') + ' · ' + esc(rk.ResumePointsKept || 0) + ' resume point(s) kept'
+                        + (rk.LastResumeKeptUtc ? ' · last ' + esc(dateTime(rk.LastResumeKeptUtc)) + (rk.LastItem ? ' (' + esc(rk.LastItem) + ')' : '') : '')
+                        + (rk.Error ? '<br/><span style="color:#e53935;">' + esc(rk.Error) + '</span>' : '');
+                var sw = all.SubtitleWatcher || {};
+                var swl = sw.LastSubtitleScan;
+                view.querySelector('#swStatusLine').innerHTML = (!sw.Enabled ? '<span style="color:#fb8c00;">&#9679;</span> <b>Off</b>'
+                        : (sw.Running ? '<span style="color:#43a047;">&#9679;</span> <b>Watching ' + esc(sw.Folders) + ' folder(s)</b>'
+                            : '<span style="color:#e53935;">&#9679;</span> <b>Subtitle watcher: not available</b>' + (sw.Error ? '' : ' (starting, or no video library folders)')))
+                    + ' · ' + esc(sw.Scans || 0) + ' item scan(s)'
+                    + (swl ? ' · last ' + esc(dateTime(swl.Utc)) + ': ' + esc(swl.File) + ' → ' + esc(swl.Item) : '')
+                    + (sw.Error ? '<br/><span style="color:#e53935;">Subtitle watcher: ' + esc(sw.Error) + '</span>' : '');
                 var s = all.PauseKeeper || {};
                 var line = view.querySelector('#pkStatusLine');
                 if (!s.Running) {
@@ -70,6 +85,9 @@ define(['loading'], function (loading) {
                 view.querySelector('#chAutoUpdate').checked = c.AutoUpdate !== false;
                 view.querySelector('#chAutoRestart').checked = c.AutoRestart !== false;
                 view.querySelector('#chBeta').checked = !!c.BetaUpdates;
+                view.querySelector('#rkEnabled').checked = c.KeepShortResume !== false;
+                view.querySelector('#rkMinSeconds').value = (c.MinResumeSeconds == null ? 60 : c.MinResumeSeconds);
+                view.querySelector('#swEnabled').checked = c.WatchSubtitles !== false;
                 loading.hide();
             });
         });
@@ -88,6 +106,10 @@ define(['loading'], function (loading) {
                 c.AutoUpdate = view.querySelector('#chAutoUpdate').checked;
                 c.AutoRestart = view.querySelector('#chAutoRestart').checked;
                 c.BetaUpdates = view.querySelector('#chBeta').checked;
+                c.KeepShortResume = view.querySelector('#rkEnabled').checked;
+                var ms = parseInt(view.querySelector('#rkMinSeconds').value, 10);
+                c.MinResumeSeconds = isNaN(ms) || ms < 1 ? 60 : ms;
+                c.WatchSubtitles = view.querySelector('#swEnabled').checked;
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);
                 });

@@ -7,10 +7,12 @@ Formerly **Pause Keeper** (v0.1–v0.2). All Pause Keeper features are included 
 ## What it does
 
 - **Pause Keeper** – Emby ends a play session ~60 s after the last ping and reports "playback stopped" while you are merely paused (many clients stop pinging while paused). Cove Helper keeps paused sessions alive (`PlaySessionInfo.Ping` every 20 s, no playback events emitted). After *Max pause minutes* (default 120) it stops the player remotely (optional on-screen message) or lets Emby end the session.
+- **Resume Keeper** – when you stop a movie or episode before the library's *min resume percentage* (Library → Advanced, default 5 %), Emby saves position 0 and the item never shows in Continue Watching. Cove Helper writes the stopped position back (only if ≥ *Minimum position*, default 60 s, below 90 % of the runtime, and Emby did not mark it played), so it resumes on every device. Played status is never changed. Log: `CoveHelper: kept resume point …`.
+- **Subtitle Watcher** – watches the folders of all video libraries. When a subtitle file (`.srt .ass .ssa .vtt .sub .idx .sup .smi`) is created or renamed next to a video (or in a subfolder of it, e.g. `Subs/`), the video is scanned 10 s later – the same as the item's *Scan for new and updated files* (metadata and images are not replaced), so the subtitle appears without a library scan. Log: `CoveHelper: new subtitle <file>, refreshing <item>`. If the folder watcher can't start (e.g. inotify limit in Docker: `fs.inotify.max_user_watches`), the settings page shows *Subtitle watcher: not available (…)* and everything else keeps working; library folders are re-read every 30 minutes.
 - **Automatic updates** – 2 minutes after Emby starts and then every 6 hours it checks the latest GitHub release of this repo. A newer version is installed only if its signature is valid (see below). Emby then shows "restart required"; with *Restart Emby automatically* on, Cove Helper restarts Emby as soon as nobody is playing anything.
 - **Info for apps** – `GET /CoveHelper/Info` (any signed-in user) tells Cove the version and capabilities:
   ```json
-  {"Name":"Cove Helper","Version":"0.3.0-beta.1","Capabilities":["pauseKeeper","autoUpdate"],
+  {"Name":"Cove Helper","Version":"0.3.0-beta.5","Capabilities":["pauseKeeper","autoUpdate","manage","resumeKeeper","subtitleWatcher"],
    "PauseKeeper":{"Enabled":true,"Running":true,"MaxPauseMinutes":120,"StopPlayerAtMax":true,
                   "SessionsKeptAlive":3,"PlayersStopped":0,"PausedNow":1}}
   ```
@@ -61,9 +63,10 @@ Publishing: set `Version`/`InformationalVersion` (e.g. `0.3.0-beta.2`) and `Asse
 All endpoints need an Emby access token (`X-Emby-Token`). Field names are stable.
 
 - `GET /CoveHelper/Info` (any signed-in user)
-  `{"Name","Version","PluginId":"4918235a-c0e2-445d-9b1d-8d8e8b9d472d","SettingsSchema":1,"Capabilities":["pauseKeeper","autoUpdate","manage"],"PauseKeeper":{"Enabled","Running","MaxPauseMinutes","StopPlayerAtMax","SessionsKeptAlive","PlayersStopped","PausedNow"}}`
+  `{"Name","Version","PluginId":"4918235a-c0e2-445d-9b1d-8d8e8b9d472d","SettingsSchema":1,"Capabilities":["pauseKeeper","autoUpdate","manage","resumeKeeper","subtitleWatcher"],"PauseKeeper":{"Enabled","Running","MaxPauseMinutes","StopPlayerAtMax","SessionsKeptAlive","PlayersStopped","PausedNow"},"ResumeKeeper":{"Enabled":bool,"MinResumeSeconds":int,"ResumePointsKept":long},"SubtitleWatcher":{"Enabled":bool,"Running":bool,"Folders":int,"Scans":long}}`
+  `resumeKeeper` / `subtitleWatcher` are listed only while their setting is on (0.3.0-beta.5+).
 - `GET /CoveHelper/Status` (admin)
-  `{"Name","Version","PauseKeeper":{"Running","Enabled","MaxPauseMinutes","StartedUtc","SessionsKeptAlive","TotalPings","LastPingUtc","PlayersStopped","LastStopUtc","StopPlayerAtMax","Paused":[{"User","Device","Client","Item","PausedMinutes","Pings"}]},"Update":{"InstalledVersion","LatestSeenVersion","LastCheckUtc","LastResult","PendingVersion","RestartPending","AutoUpdate","AutoRestart","BetaUpdates","Channel":"stable|beta","OnBeta","CanSelfRestart","Checking"}}`
+  `{"Name","Version","PauseKeeper":{"Running","Enabled","MaxPauseMinutes","StartedUtc","SessionsKeptAlive","TotalPings","LastPingUtc","PlayersStopped","LastStopUtc","StopPlayerAtMax","Paused":[{"User","Device","Client","Item","PausedMinutes","Pings"}]},"ResumeKeeper":{"Enabled","Running","MinResumeSeconds","ResumePointsKept","LastResumeKeptUtc","LastItem","Error"},"SubtitleWatcher":{"Enabled","Running","Folders","Scans","LastSubtitleScan":{"File","Item","Utc"},"Error"},"Update":{"InstalledVersion","LatestSeenVersion","LastCheckUtc","LastResult","PendingVersion","RestartPending","AutoUpdate","AutoRestart","BetaUpdates","Channel":"stable|beta","OnBeta","CanSelfRestart","Checking"}}`
 - `POST /CoveHelper/Update/Check` (admin) – checks now (installs even if AutoUpdate is off); returns the `Update` object above.
 - `POST /CoveHelper/Restart` (admin) – `{"Restarting":true}` (Emby restarts ~1 s later) or `{"Restarting":false,"Reason":"..."}` when Emby can't restart itself.
 
@@ -77,6 +80,9 @@ Settings are read/written with Emby's own `GET` / `POST /Plugins/4918235a-c0e2-4
 | `StopPlayerAtMax` | bool | `true` |
 | `ShowStopMessage` | bool | `true` |
 | `StopMessage` | string | `"Playback stopped after a long pause."` |
+| `KeepShortResume` | bool | `true` |
+| `MinResumeSeconds` | int | `60` |
+| `WatchSubtitles` | bool | `true` |
 | `AutoUpdate` | bool | `true` |
 | `AutoRestart` | bool | `true` |
 | `BetaUpdates` | bool | `false` |
