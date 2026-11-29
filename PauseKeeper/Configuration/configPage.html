@@ -9,6 +9,13 @@
       <form class="pauseKeeperConfigForm">
         <h2>Pause Keeper</h2>
         <p>Keeps paused playback sessions alive so Emby does not report "playback stopped" after about 60 seconds of pause.</p>
+        <div class="paperList" style="padding:1em;margin:1em 0;">
+          <h3 style="margin-top:0;">Live status</h3>
+          <div id="pkStatusLine">Loading…</div>
+          <div id="pkStatusStats" class="fieldDescription" style="margin-top:.5em;"></div>
+          <div id="pkPausedList" style="margin-top:.75em;"></div>
+          <div class="fieldDescription" style="margin-top:.5em;">Updates every 5 seconds while this page is open.</div>
+        </div>
         <div class="checkboxContainer checkboxContainer-withDescription">
           <label><input is="emby-checkbox" type="checkbox" id="pkEnabled" /><span>Enabled</span></label>
         </div>

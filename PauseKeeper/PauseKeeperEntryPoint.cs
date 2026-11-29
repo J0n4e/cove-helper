@@ -36,6 +36,35 @@ namespace PauseKeeper
             public PlaySessionInfo PlaySession;
             public DateTimeOffset PausedSince;
             public long PingCount;
+            public string UserName, DeviceName, Client, ItemName;
+        }
+
+        // ---- Live status (Dashboard → Plugins → Pause Keeper) ----
+        private static PauseKeeperEntryPoint _current;
+        private DateTimeOffset _startedUtc;
+        private long _sessionsKeptAlive, _totalPings;
+        private DateTimeOffset? _lastPingUtc;
+
+        public static StatusDto Snapshot()
+        {
+            var me = _current;
+            if (me == null) return new StatusDto { Running = false, Enabled = Config.Enabled };
+            var now = DateTimeOffset.UtcNow;
+            return new StatusDto
+            {
+                Running = true,
+                Enabled = Config.Enabled,
+                MaxPauseMinutes = Config.MaxPauseMinutes,
+                StartedUtc = me._startedUtc.ToString("o"),
+                SessionsKeptAlive = Interlocked.Read(ref me._sessionsKeptAlive),
+                TotalPings = Interlocked.Read(ref me._totalPings),
+                LastPingUtc = me._lastPingUtc?.ToString("o"),
+                Paused = me._paused.Values.Select(v => new PausedDto
+                {
+                    User = v.UserName, Device = v.DeviceName, Client = v.Client, Item = v.ItemName,
+                    PausedMinutes = Math.Round((now - v.PausedSince).TotalMinutes, 1), Pings = v.PingCount
+                }).ToArray()
+            };
         }
 
         public PauseKeeperEntryPoint(ISessionManager sessionManager, ILogManager logManager)
@@ -53,6 +82,8 @@ namespace PauseKeeper
             _sessionManager.PlaybackProgress += OnPlaybackProgress;
             _sessionManager.PlaybackStopped += OnPlaybackStopped;
             _timer = new Timer(OnTick, null, TimeSpan.FromSeconds(TickSeconds), TimeSpan.FromSeconds(TickSeconds));
+            _startedUtc = DateTimeOffset.UtcNow;
+            _current = this;
             _logger.Info("PauseKeeper: started (Enabled={0}, MaxPauseMinutes={1})", Config.Enabled, Config.MaxPauseMinutes);
         }
 
@@ -82,7 +113,9 @@ namespace PauseKeeper
                     _paused.GetOrAdd(key, _ =>
                     {
                         added = true;
-                        return new PausedEntry { SessionId = sessionId, PlaySessionId = playSessionId, PlaySession = e.PlaySession, PausedSince = DateTimeOffset.UtcNow };
+                        return new PausedEntry { SessionId = sessionId, PlaySessionId = playSessionId, PlaySession = e.PlaySession, PausedSince = DateTimeOffset.UtcNow,
+                                                 UserName = e.Session?.UserName, DeviceName = e.DeviceName ?? e.Session?.DeviceName,
+                                                 Client = e.ClientName ?? e.Session?.Client, ItemName = e.Item?.Name };
                     });
                     if (added)
                         Verbose("paused: session {0} playSession {1} ({2}, {3}) via {4}", sessionId, playSessionId, e.DeviceName, e.ClientName, source);
@@ -157,6 +190,9 @@ namespace PauseKeeper
                     var position = playSession.PlayState?.PositionTicks ?? session.PlayState?.PositionTicks ?? 0;
                     playSession.Ping(position);
                     entry.PingCount++;
+                    Interlocked.Increment(ref _totalPings);
+                    _lastPingUtc = DateTimeOffset.UtcNow;
+                    if (entry.PingCount == 1) Interlocked.Increment(ref _sessionsKeptAlive);
                     if (entry.PingCount == 1)
                         _logger.Info("PauseKeeper: keeping paused session alive: {0} on {1} ({2}), playSession {3}",
                             session.UserName, session.DeviceName, session.Client, entry.PlaySessionId);
