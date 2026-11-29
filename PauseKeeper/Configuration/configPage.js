@@ -20,7 +20,8 @@ define(['loading'], function (loading) {
                     line.innerHTML = '<span style="color:#43a047;">&#9679;</span> <b>Running</b> since ' + esc(dateTime(s.StartedUtc));
                 }
                 view.querySelector('#pkStatusStats').textContent = s.Running
-                    ? (s.SessionsKeptAlive + ' paused session(s) kept alive · ' + s.TotalPings + ' keep-alive(s) · last ' + time(s.LastPingUtc))
+                    ? (s.SessionsKeptAlive + ' paused session(s) kept alive · ' + s.TotalPings + ' keep-alive(s) · last ' + time(s.LastPingUtc)
+                       + ' · ' + s.PlayersStopped + ' player(s) stopped' + (s.LastStopUtc ? ' (last ' + time(s.LastStopUtc) + ')' : ''))
                     : '';
                 var list = s.Paused || [];
                 view.querySelector('#pkPausedList').innerHTML = list.length
@@ -44,6 +45,9 @@ define(['loading'], function (loading) {
                 view.querySelector('#pkEnabled').checked = c.Enabled !== false;
                 view.querySelector('#pkMaxPauseMinutes').value = (c.MaxPauseMinutes == null ? 120 : c.MaxPauseMinutes);
                 view.querySelector('#pkVerbose').checked = !!c.VerboseLogging;
+                view.querySelector('#pkStopAtMax').checked = c.StopPlayerAtMax !== false;
+                view.querySelector('#pkShowMsg').checked = c.ShowStopMessage !== false;
+                view.querySelector('#pkMsg').value = c.StopMessage || 'Playback stopped after a long pause.';
                 loading.hide();
             });
         });
@@ -56,6 +60,9 @@ define(['loading'], function (loading) {
                 var m = parseInt(view.querySelector('#pkMaxPauseMinutes').value, 10);
                 c.MaxPauseMinutes = isNaN(m) || m < 0 ? 120 : m;
                 c.VerboseLogging = view.querySelector('#pkVerbose').checked;
+                c.StopPlayerAtMax = view.querySelector('#pkStopAtMax').checked;
+                c.ShowStopMessage = view.querySelector('#pkShowMsg').checked;
+                c.StopMessage = view.querySelector('#pkMsg').value || 'Playback stopped after a long pause.';
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);
                 });

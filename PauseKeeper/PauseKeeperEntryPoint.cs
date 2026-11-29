@@ -2,6 +2,8 @@ using System;
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
+using MediaBrowser.Model.Session;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Controller.Session;
@@ -42,7 +44,8 @@ namespace PauseKeeper
         // ---- Live status (Dashboard → Plugins → Pause Keeper) ----
         private static PauseKeeperEntryPoint _current;
         private DateTimeOffset _startedUtc;
-        private long _sessionsKeptAlive, _totalPings;
+        private long _sessionsKeptAlive, _totalPings, _playersStopped;
+        private DateTimeOffset? _lastStopUtc;
         private DateTimeOffset? _lastPingUtc;
 
         public static StatusDto Snapshot()
@@ -58,6 +61,9 @@ namespace PauseKeeper
                 StartedUtc = me._startedUtc.ToString("o"),
                 SessionsKeptAlive = Interlocked.Read(ref me._sessionsKeptAlive),
                 TotalPings = Interlocked.Read(ref me._totalPings),
+                PlayersStopped = Interlocked.Read(ref me._playersStopped),
+                LastStopUtc = me._lastStopUtc?.ToString("o"),
+                StopPlayerAtMax = Config.StopPlayerAtMax,
                 LastPingUtc = me._lastPingUtc?.ToString("o"),
                 Paused = me._paused.Values.Select(v => new PausedDto
                 {
@@ -182,9 +188,22 @@ namespace PauseKeeper
                     var pausedMinutes = (DateTimeOffset.UtcNow - entry.PausedSince).TotalMinutes;
                     if (cfg.MaxPauseMinutes > 0 && pausedMinutes > cfg.MaxPauseMinutes)
                     {
-                        _logger.Info("PauseKeeper: session {0} paused {1:0} min > MaxPauseMinutes {2}; letting Emby idle it out",
-                            entry.SessionId, pausedMinutes, cfg.MaxPauseMinutes);
-                        Drop(kv.Key, null); continue;
+                        Drop(kv.Key, null);
+                        if (cfg.StopPlayerAtMax && session.SupportsRemoteControl)
+                        {
+                            _logger.Info("PauseKeeper: {0} on {1} ({2}) paused {3:0} min > {4}; stopping the player",
+                                session.UserName, session.DeviceName, session.Client, pausedMinutes, cfg.MaxPauseMinutes);
+                            var sid = session.Id;
+                            var msg = cfg.ShowStopMessage && !string.IsNullOrWhiteSpace(cfg.StopMessage) ? cfg.StopMessage : null;
+                            _ = Task.Run(() => StopPlayerAsync(sid, msg));
+                        }
+                        else
+                        {
+                            _logger.Info("PauseKeeper: session {0} paused {1:0} min > MaxPauseMinutes {2}; letting Emby end it{3}",
+                                entry.SessionId, pausedMinutes, cfg.MaxPauseMinutes,
+                                cfg.StopPlayerAtMax ? " (the app does not accept remote control)" : "");
+                        }
+                        continue;
                     }
 
                     var position = playSession.PlayState?.PositionTicks ?? session.PlayState?.PositionTicks ?? 0;
@@ -210,6 +229,31 @@ namespace PauseKeeper
                 Interlocked.Exchange(ref _ticking, 0);
             }
         }
+
+        /// <summary>Optional on-screen message, then the remote Stop command (as Dashboard → session → Stop).</summary>
+        private async Task StopPlayerAsync(string sessionId, string message)
+        {
+            try
+            {
+                if (message != null)
+                {
+                    await Send(c => _sessionManager.SendMessageCommand(c, sessionId,
+                        new MessageCommand { Header = "Pause Keeper", Text = message, TimeoutMs = 8000 }, CancellationToken.None), sessionId);
+                    await Task.Delay(TimeSpan.FromSeconds(5));
+                }
+                await Send(c => _sessionManager.SendPlaystateCommand(c, sessionId,
+                    new PlaystateRequest { Command = PlaystateCommand.Stop }, CancellationToken.None), sessionId);
+                Interlocked.Increment(ref _playersStopped);
+                _lastStopUtc = DateTimeOffset.UtcNow;
+            }
+            catch (Exception ex)
+            {
+                _logger.ErrorException("PauseKeeper: could not stop the player of session " + sessionId, ex);
+            }
+        }
+
+        /// <summary>Sent as the server: Emby 4.10.2 skips the controlling-session check when it is null.</summary>
+        private static Task Send(Func<string, Task> send, string sessionId) => send(null);
 
         private void Drop(string key, string reason)
         {

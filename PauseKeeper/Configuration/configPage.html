@@ -24,6 +24,17 @@
           <div class="fieldDescription">After this long paused, the session is no longer kept alive and Emby's normal idle handling applies.</div>
         </div>
         <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="pkStopAtMax" /><span>Stop the player when the max pause time is reached</span></label>
+          <div class="fieldDescription checkboxFieldDescription">Off: Emby ends the session by itself (the app stays paused on screen). On: the player is stopped remotely, so the position is saved and one "stopped" event is sent. Only apps that accept remote control can be stopped; others fall back to Emby ending the session.</div>
+        </div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="pkShowMsg" /><span>Show a message before stopping</span></label>
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="text" id="pkMsg" label="Message:" />
+          <div class="fieldDescription">Shown on the player for a few seconds, then the player stops.</div>
+        </div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
           <label><input is="emby-checkbox" type="checkbox" id="pkVerbose" /><span>Verbose logging</span></label>
         </div>
         <div>

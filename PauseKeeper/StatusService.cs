@@ -22,6 +22,9 @@ namespace PauseKeeper
         public long SessionsKeptAlive { get; set; }
         public long TotalPings { get; set; }
         public string LastPingUtc { get; set; }
+        public long PlayersStopped { get; set; }
+        public string LastStopUtc { get; set; }
+        public bool StopPlayerAtMax { get; set; }
         public PausedDto[] Paused { get; set; } = new PausedDto[0];
     }
 
