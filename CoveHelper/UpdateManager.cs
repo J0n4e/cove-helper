@@ -143,12 +143,14 @@ namespace CoveHelper
                     http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
 
                     var beta = Config.BetaUpdates;
-                    var url = beta ? ReleasesUrl : LatestReleaseUrl;
+                    // Always the list (PickRelease filters betas out when the channel is off): /releases/latest
+                    // answers 404 while there is no official release yet, which showed as an error
+                    var url = ReleasesUrl;
                     _logger.Info("CoveHelper: GET {0} (beta channel {1})", url, beta ? "on" : "off");
                     var json = await http.GetStringAsync(url).ConfigureAwait(false);
                     _lastCheck = DateTimeOffset.UtcNow;
                     var release = PickRelease(MiniJson.Parse(json), beta, out var latest);
-                    if (release == null) { Result(beta ? "Error: no usable release found" : "Error: latest release has no usable X.Y.Z tag"); return; }
+                    if (release == null) { Result(beta ? "Error: no usable release found" : (InstalledVersion.IsBeta ? "You're on a beta; the next official release will replace it" : "Up to date (no official release yet)")); return; }
                     var tag = release["tag_name"] as string;
                     _latestSeen = latest.ToString();
                     var current = InstalledVersion;
