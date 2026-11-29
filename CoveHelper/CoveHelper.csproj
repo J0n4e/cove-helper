@@ -3,8 +3,8 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <AssemblyName>CoveHelper</AssemblyName>
     <RootNamespace>CoveHelper</RootNamespace>
-    <Version>0.3.0-beta.1</Version>
-    <InformationalVersion>0.3.0-beta.1</InformationalVersion>
+    <Version>0.3.0-beta.2</Version>
+    <InformationalVersion>0.3.0-beta.2</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyVersion>0.3.0.0</AssemblyVersion>
     <FileVersion>0.3.0.0</FileVersion>
@@ -20,5 +20,9 @@
     <None Remove="Configuration\configPage.js" />
     <EmbeddedResource Include="Configuration\configPage.html" />
     <EmbeddedResource Include="Configuration\configPage.js" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="thumb.png" />
+    <EmbeddedResource Include="thumb.png" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using MediaBrowser.Model.Drawing;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Model.Plugins;
@@ -8,7 +10,7 @@ using CoveHelper.Configuration;
 
 namespace CoveHelper
 {
-    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
+    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages, IHasThumbImage
     {
         public const string PluginName = "Cove Helper";
         public static Plugin Instance { get; private set; }
@@ -23,6 +25,11 @@ namespace CoveHelper
 
         public override string Description =>
             "Server helper for the Cove app (works with every client): keeps paused sessions alive, updates itself from signed GitHub releases.";
+
+        /// <summary>The Cove app icon on the plugin's tile in Dashboard → Plugins.</summary>
+        public Stream GetThumbImage() => GetType().Assembly.GetManifestResourceStream(GetType().Namespace + ".thumb.png");
+
+        public ImageFormat ThumbImageFormat => ImageFormat.Png;
 
         public override Guid Id => new Guid("4918235a-c0e2-445d-9b1d-8d8e8b9d472d");
 
