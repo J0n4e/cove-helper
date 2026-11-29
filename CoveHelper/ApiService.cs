@@ -77,7 +77,7 @@ namespace CoveHelper
             return new InfoDto
             {
                 Name = Plugin.PluginName,
-                Version = UpdateManager.VersionString(UpdateManager.InstalledVersion),
+                Version = UpdateManager.InstalledVersionString,
                 Capabilities = new[] { "pauseKeeper", "autoUpdate" },
                 PauseKeeper = new PauseKeeperInfoDto
                 {
@@ -95,7 +95,7 @@ namespace CoveHelper
         public object Get(GetCoveHelperStatus request) => new AdminStatusDto
         {
             Name = Plugin.PluginName,
-            Version = UpdateManager.VersionString(UpdateManager.InstalledVersion),
+            Version = UpdateManager.InstalledVersionString,
             PauseKeeper = PauseKeeperEntryPoint.Snapshot(),
             Update = UpdateManager.Snapshot()
         };

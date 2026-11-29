@@ -1,9 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Common.Configuration;
@@ -25,6 +26,8 @@ namespace CoveHelper
         public bool RestartPending { get; set; }
         public bool AutoUpdate { get; set; }
         public bool AutoRestart { get; set; }
+        public bool BetaUpdates { get; set; }
+        public bool OnBeta { get; set; }
         public bool CanSelfRestart { get; set; }
         public bool Checking { get; set; }
     }
@@ -38,6 +41,7 @@ namespace CoveHelper
     public class UpdateManager : IServerEntryPoint
     {
         private const string LatestReleaseUrl = "https://api.github.com/repos/J0n4e/cove-helper/releases/latest";
+        private const string ReleasesUrl = "https://api.github.com/repos/J0n4e/cove-helper/releases?per_page=20";
         private const string DllName = "CoveHelper.dll";
         private static readonly TimeSpan FirstCheck = TimeSpan.FromMinutes(2);
         private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
@@ -68,16 +72,27 @@ namespace CoveHelper
 
         private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
-        public static Version InstalledVersion => typeof(Plugin).Assembly.GetName().Version;
+        /// <summary>Full running version incl. "-beta.N" (AssemblyInformationalVersion; AssemblyVersion cannot carry it).</summary>
+        public static string InstalledVersionString
+        {
+            get
+            {
+                var info = typeof(Plugin).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+                var parsed = SemVer.Parse(info);
+                if (parsed != null) return parsed.ToString();
+                var v = typeof(Plugin).Assembly.GetName().Version;
+                return v.Major + "." + v.Minor + "." + Math.Max(0, v.Build);
+            }
+        }
 
-        public static string VersionString(Version v) => v == null ? null : v.Major + "." + v.Minor + "." + Math.Max(0, v.Build);
+        public static SemVer InstalledVersion => SemVer.Parse(InstalledVersionString);
 
         public void Run()
         {
             _current = this;
             _checkTimer = new Timer(_ => { var t = CheckAsync(false); }, null, FirstCheck, CheckInterval);
-            _logger.Info("CoveHelper: updater started (v{0}, AutoUpdate={1}, AutoRestart={2}); first check in 2 min, then every 6 h",
-                VersionString(InstalledVersion), Config.AutoUpdate, Config.AutoRestart);
+            _logger.Info("CoveHelper: updater started (v{0}, AutoUpdate={1}, AutoRestart={2}, BetaUpdates={3}); first check in 2 min, then every 6 h",
+                InstalledVersionString, Config.AutoUpdate, Config.AutoRestart, Config.BetaUpdates);
         }
 
         public static UpdateStatusDto Snapshot()
@@ -86,9 +101,11 @@ namespace CoveHelper
             var cfg = Config;
             var dto = new UpdateStatusDto
             {
-                InstalledVersion = VersionString(InstalledVersion),
+                InstalledVersion = InstalledVersionString,
                 AutoUpdate = cfg.AutoUpdate,
-                AutoRestart = cfg.AutoRestart
+                AutoRestart = cfg.AutoRestart,
+                BetaUpdates = cfg.BetaUpdates,
+                OnBeta = InstalledVersion?.IsBeta ?? false
             };
             if (me == null) { dto.LastResult = "Updater not running"; return dto; }
             dto.LatestSeenVersion = me._latestSeen;
@@ -122,28 +139,36 @@ namespace CoveHelper
                 _logger.Info("CoveHelper: checking for updates ({0})", manual ? "manual" : "scheduled");
                 using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) })
                 {
-                    http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "CoveHelper/" + VersionString(InstalledVersion));
+                    http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "CoveHelper/" + InstalledVersionString);
                     http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
 
-                    var json = await http.GetStringAsync(LatestReleaseUrl).ConfigureAwait(false);
+                    var beta = Config.BetaUpdates;
+                    var url = beta ? ReleasesUrl : LatestReleaseUrl;
+                    _logger.Info("CoveHelper: GET {0} (beta channel {1})", url, beta ? "on" : "off");
+                    var json = await http.GetStringAsync(url).ConfigureAwait(false);
                     _lastCheck = DateTimeOffset.UtcNow;
-                    var tag = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
-                    var latest = ParseTag(tag);
-                    if (latest == null) { Result("Error: latest release has no usable tag ('" + tag + "')"); return; }
-                    _latestSeen = VersionString(latest);
-                    var installed = InstalledVersion;
-                    var current = new Version(installed.Major, installed.Minor, Math.Max(0, installed.Build));
-                    _logger.Info("CoveHelper: latest release {0}, running {1}", tag, VersionString(current));
+                    var release = PickRelease(MiniJson.Parse(json), beta, out var latest);
+                    if (release == null) { Result(beta ? "Error: no usable release found" : "Error: latest release has no usable X.Y.Z tag"); return; }
+                    var tag = release["tag_name"] as string;
+                    _latestSeen = latest.ToString();
+                    var current = InstalledVersion;
+                    _logger.Info("CoveHelper: newest {0} release {1}, running {2}", beta ? "(incl. beta)" : "official", tag, current);
 
-                    if (latest <= current) { Result("Up to date"); return; }
-                    if (_pendingVersion == VersionString(latest))
+                    if (latest.CompareTo(current) <= 0)
+                    {
+                        Result(!beta && current.IsBeta
+                            ? "You're on a beta; the next official release will replace it"
+                            : "Up to date");
+                        return;
+                    }
+                    if (_pendingVersion == latest.ToString())
                     {
                         Result("Updated to v" + _pendingVersion + " — restart pending");
                         return;
                     }
 
-                    var dllUrl = AssetUrl(json, DllName);
-                    var sigUrl = AssetUrl(json, DllName + ".sig");
+                    var dllUrl = AssetUrl(release, DllName);
+                    var sigUrl = AssetUrl(release, DllName + ".sig");
                     if (dllUrl == null || sigUrl == null) { Result("Release " + tag + " has no CoveHelper.dll + CoveHelper.dll.sig — not installed"); return; }
 
                     _logger.Info("CoveHelper: downloading {0}", dllUrl);
@@ -160,7 +185,7 @@ namespace CoveHelper
                     _logger.Info("CoveHelper: signature valid for {0}", tag);
 
                     Install(dll);
-                    _pendingVersion = VersionString(latest);
+                    _pendingVersion = latest.ToString();
                     Result("Updated to v" + _pendingVersion + " — restart pending");
                     try { _appHost.NotifyPendingRestart(); } catch (Exception ex) { _logger.ErrorException("CoveHelper: NotifyPendingRestart failed", ex); }
                     StartRestartWatcher();
@@ -185,22 +210,36 @@ namespace CoveHelper
             _logger.Info("CoveHelper: update: {0}", text);
         }
 
-        internal static Version ParseTag(string tag)
+        /// <summary>
+        /// Beta off: the object from /releases/latest (official only). Beta on: newest non-draft
+        /// release (prereleases included) from /releases?per_page=20.
+        /// </summary>
+        internal static Dictionary<string, object> PickRelease(object parsed, bool beta, out SemVer version)
         {
-            if (string.IsNullOrEmpty(tag)) return null;
-            var m = Regex.Match(tag.Trim(), "^v?(\\d+)\\.(\\d+)(?:\\.(\\d+))?$");
-            if (!m.Success) return null;
-            return new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value),
-                m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0);
+            version = null;
+            var candidates = new List<Dictionary<string, object>>();
+            if (parsed is Dictionary<string, object> one) candidates.Add(one);
+            else if (parsed is List<object> list) foreach (var o in list) if (o is Dictionary<string, object> d) candidates.Add(d);
+
+            Dictionary<string, object> best = null;
+            foreach (var r in candidates)
+            {
+                if (r.TryGetValue("draft", out var dr) && dr is bool isDraft && isDraft) continue;
+                var pre = r.TryGetValue("prerelease", out var pr) && pr is bool isPre && isPre;
+                var v = SemVer.Parse(r.TryGetValue("tag_name", out var t) ? t as string : null);
+                if (v == null) continue;
+                if (!beta && (pre || v.IsBeta)) continue;
+                if (version == null || v.CompareTo(version) > 0) { best = r; version = v; }
+            }
+            return best;
         }
 
-        private static string AssetUrl(string json, string name)
+        private static string AssetUrl(Dictionary<string, object> release, string name)
         {
-            foreach (Match m in Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\""))
-            {
-                var url = m.Groups[1].Value;
-                if (url.EndsWith("/" + name, StringComparison.OrdinalIgnoreCase)) return url;
-            }
+            if (!release.TryGetValue("assets", out var a) || !(a is List<object> assets)) return null;
+            foreach (var o in assets)
+                if (o is Dictionary<string, object> asset && string.Equals(asset.TryGetValue("name", out var n) ? n as string : null, name, StringComparison.OrdinalIgnoreCase))
+                    return asset.TryGetValue("browser_download_url", out var u) ? u as string : null;
             return null;
         }
 

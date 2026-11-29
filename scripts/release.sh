@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Build, sign, verify, tag and publish a Cove Helper release.
-# Usage: scripts/release.sh 0.3.0 [notes-file]
+# Usage: scripts/release.sh 0.3.0 [notes-file]        (official: latest release)
+#        scripts/release.sh 0.3.0-beta.2 [notes-file] (beta: prerelease, never 'latest')
 # Needs: dotnet SDK, openssl, curl, python3; signing key at $SIGN_KEY; GitHub token in /opt/data/.env.
 set -euo pipefail
 
 VER="${1:?usage: release.sh X.Y.Z [notes-file]}"
 NOTES_FILE="${2:-}"
-[[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z" >&2; exit 1; }
+[[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || { echo "version must be X.Y.Z or X.Y.Z-beta.N" >&2; exit 1; }
 TAG="v$VER"
+if [[ "$VER" == *-beta.* ]]; then PRERELEASE=true; MAKE_LATEST=false; TITLE="Cove Helper $TAG (beta)"
+else PRERELEASE=false; MAKE_LATEST=true; TITLE="Cove Helper $TAG"; fi
 REPO_SLUG="J0n4e/cove-helper"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCRATCH="${SCRATCH:-/opt/data/cache/scratch}"
@@ -20,6 +23,8 @@ export DOTNET_ROOT="$SCRATCH/dotnet" PATH="$SCRATCH/dotnet:$PATH" NUGET_PACKAGES
 
 cd "$ROOT"
 grep -q "<Version>$VER</Version>" CoveHelper/CoveHelper.csproj || { echo "csproj Version is not $VER" >&2; exit 1; }
+grep -q "<InformationalVersion>$VER</InformationalVersion>" CoveHelper/CoveHelper.csproj || { echo "csproj InformationalVersion is not $VER" >&2; exit 1; }
+grep -q "<AssemblyVersion>${VER%%-*}.0</AssemblyVersion>" CoveHelper/CoveHelper.csproj || { echo "csproj AssemblyVersion is not ${VER%%-*}.0" >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "working tree not clean; commit first" >&2; exit 1; }
 
 # Token (never printed, never stored in git config)
@@ -44,7 +49,8 @@ git -c credential.helper= -c "http.extraheader=Authorization: Basic $AUTH_B64" p
 
 echo "== release"
 if [ -n "$NOTES_FILE" ]; then NOTES="$(cat "$NOTES_FILE")"; else NOTES="Cove Helper $TAG. Install: see README. Existing installs update themselves."; fi
-BODY="$(TAG="$TAG" NOTES="$NOTES" python3 -c 'import json,os;print(json.dumps({"tag_name":os.environ["TAG"],"name":"Cove Helper "+os.environ["TAG"],"body":os.environ["NOTES"],"make_latest":"true"}))')"
+BODY="$(TAG="$TAG" TITLE="$TITLE" NOTES="$NOTES" PRE="$PRERELEASE" LATEST="$MAKE_LATEST" python3 -c 'import json,os;e=os.environ;print(json.dumps({"tag_name":e["TAG"],"name":e["TITLE"],"body":e["NOTES"],"prerelease":e["PRE"]=="true","make_latest":e["LATEST"]}))')"
+echo "release: $TITLE (prerelease=$PRERELEASE, make_latest=$MAKE_LATEST)"
 API=(-sS -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
 RESP="$(curl "${API[@]}" -X POST "https://api.github.com/repos/$REPO_SLUG/releases" -d "$BODY")"
 RID="$(printf '%s' "$RESP" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("id",""))')"

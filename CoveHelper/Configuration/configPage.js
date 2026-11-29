@@ -16,7 +16,7 @@ define(['loading'], function (loading) {
             var color = /^(Error|Signature)/.test(res) ? '#e53935' : (u.PendingVersion ? '#fb8c00' : '#43a047');
             line.innerHTML = '<span style="color:' + color + ';">&#9679;</span> Installed <b>v' + esc(u.InstalledVersion) + '</b> · ' + esc(u.Checking ? 'Checking…' : res);
             view.querySelector('#chUpdateInfo').textContent = 'Latest seen: ' + (u.LatestSeenVersion ? 'v' + u.LatestSeenVersion : '—')
-                + ' · last check ' + dateTime(u.LastCheckUtc)
+                + ' · channel: ' + (u.BetaUpdates ? 'beta' : 'official') + ' · last check ' + dateTime(u.LastCheckUtc)
                 + (u.RestartPending ? ' · Emby restart required' + (u.AutoRestart && u.CanSelfRestart ? ' (automatic when nobody is playing)' : '') : '');
         }
         function refreshStatus() {
@@ -69,6 +69,7 @@ define(['loading'], function (loading) {
                 view.querySelector('#pkMsg').value = c.StopMessage || 'Playback stopped after a long pause.';
                 view.querySelector('#chAutoUpdate').checked = c.AutoUpdate !== false;
                 view.querySelector('#chAutoRestart').checked = c.AutoRestart !== false;
+                view.querySelector('#chBeta').checked = !!c.BetaUpdates;
                 loading.hide();
             });
         });
@@ -86,6 +87,7 @@ define(['loading'], function (loading) {
                 c.StopMessage = view.querySelector('#pkMsg').value || 'Playback stopped after a long pause.';
                 c.AutoUpdate = view.querySelector('#chAutoUpdate').checked;
                 c.AutoRestart = view.querySelector('#chAutoRestart').checked;
+                c.BetaUpdates = view.querySelector('#chBeta').checked;
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);
                 });

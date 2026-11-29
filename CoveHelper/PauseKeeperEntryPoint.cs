@@ -90,7 +90,7 @@ namespace CoveHelper
             _timer = new Timer(OnTick, null, TimeSpan.FromSeconds(TickSeconds), TimeSpan.FromSeconds(TickSeconds));
             _startedUtc = DateTimeOffset.UtcNow;
             _current = this;
-            _logger.Info("CoveHelper: Cove Helper v" + UpdateManager.VersionString(UpdateManager.InstalledVersion) + " Pause Keeper started (Enabled={0}, MaxPauseMinutes={1})", Config.Enabled, Config.MaxPauseMinutes);
+            _logger.Info("CoveHelper: Cove Helper v" + UpdateManager.InstalledVersionString + " Pause Keeper started (Enabled={0}, MaxPauseMinutes={1})", Config.Enabled, Config.MaxPauseMinutes);
         }
 
         private static string Key(string sessionId, string playSessionId) => sessionId + "|" + (playSessionId ?? string.Empty);

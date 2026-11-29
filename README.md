@@ -10,7 +10,7 @@ Formerly **Pause Keeper** (v0.1–v0.2). All Pause Keeper features are included 
 - **Automatic updates** – 2 minutes after Emby starts and then every 6 hours it checks the latest GitHub release of this repo. A newer version is installed only if its signature is valid (see below). Emby then shows "restart required"; with *Restart Emby automatically* on, Cove Helper restarts Emby as soon as nobody is playing anything.
 - **Info for apps** – `GET /CoveHelper/Info` (any signed-in user) tells Cove the version and capabilities:
   ```json
-  {"Name":"Cove Helper","Version":"0.3.0","Capabilities":["pauseKeeper","autoUpdate"],
+  {"Name":"Cove Helper","Version":"0.3.0-beta.1","Capabilities":["pauseKeeper","autoUpdate"],
    "PauseKeeper":{"Enabled":true,"Running":true,"MaxPauseMinutes":120,"StopPlayerAtMax":true,
                   "SessionsKeptAlive":3,"PlayersStopped":0,"PausedNow":1}}
   ```
@@ -33,17 +33,28 @@ Old Pause Keeper settings are not carried over (new plugin ID); the defaults are
 |---|---|---|
 | Install updates automatically | on | Scheduled checks (2 min after start, every 6 h). *Check now* works even when off. |
 | Restart Emby automatically after an update | on | Only when no session is playing (checked every minute). Off: restart yourself when the dashboard says so. |
+| Get beta versions | off | Also install test versions `X.Y.Z-beta.N` (see below). |
 | Enabled (Pause Keeper) | on | Keep paused sessions alive. |
 | Max pause minutes | 120 | 0 = unlimited. |
 | Stop the player when the max pause time is reached | on | Only apps that accept remote control. |
 | Show a message before stopping / Message | on | |
 | Verbose logging | off | |
 
+## Beta channel
+
+Releases are either **official** (`vX.Y.Z`, the GitHub "latest" release) or **beta** (`vX.Y.Z-beta.N`, GitHub pre-release, never "latest").
+
+- *Get beta versions* **off** (default): only official releases are installed (`/releases/latest`).
+- **On**: the newest non-draft release including pre-releases is installed (`/releases?per_page=20`).
+- Order: `0.3.0-beta.1 < 0.3.0-beta.2 < … < 0.3.0 < 0.3.1-beta.1`. A beta is older than the final release of the same number.
+- Turning betas off while running a beta never downgrades: you stay on the beta ("You're on a beta; the next official release will replace it") until an official release newer than it appears.
+- `/CoveHelper/Info` reports the full version, e.g. `0.3.0-beta.1`.
+
 ## How updates are verified
 
 Each release carries `CoveHelper.dll` and `CoveHelper.dll.sig`: an RSA-3072 PKCS#1 v1.5 / SHA-256 signature made with a private key that never leaves the maintainer's machine. The plugin has the public key built in and installs a download only if the signature matches the exact dll bytes; anything unsigned, altered or signed with another key is rejected ("Signature invalid — not installed"). It writes `CoveHelper.dll.new` next to the running dll and then replaces `CoveHelper.dll`; if replacing fails, the verified `.new` file is left in place and the error is logged. Every step is logged with the prefix `CoveHelper:` in the Emby log.
 
-Publishing a release: bump the version in `CoveHelper/CoveHelper.csproj`, commit, then `scripts/release.sh X.Y.Z [notes.md]`.
+Publishing: set `Version`/`InformationalVersion` (e.g. `0.3.0-beta.2`) and `AssemblyVersion`/`FileVersion` (`0.3.0.0`) in `CoveHelper/CoveHelper.csproj`, commit, then `scripts/release.sh 0.3.0-beta.2 [notes.md]` (beta → pre-release) or `scripts/release.sh 0.3.0` (official → latest).
 
 ## Remove
 

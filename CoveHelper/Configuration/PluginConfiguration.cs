@@ -19,5 +19,7 @@ namespace CoveHelper.Configuration
         public bool AutoUpdate { get; set; } = true;
         /// <summary>After an update, restart Emby automatically once nobody is playing anything.</summary>
         public bool AutoRestart { get; set; } = true;
+        /// <summary>Also install pre-releases (X.Y.Z-beta.N).</summary>
+        public bool BetaUpdates { get; set; } = false;
     }
 }

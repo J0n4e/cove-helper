@@ -23,6 +23,10 @@
           <label><input is="emby-checkbox" type="checkbox" id="chAutoRestart" /><span>Restart Emby automatically after an update</span></label>
           <div class="fieldDescription checkboxFieldDescription">Waits until nobody is playing anything. Off: the dashboard shows "restart required" and you restart yourself.</div>
         </div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="chBeta" /><span>Get beta versions</span></label>
+          <div class="fieldDescription checkboxFieldDescription">Also install test versions (X.Y.Z-beta.N). Turning this off never downgrades: you stay on the beta until the next official release replaces it.</div>
+        </div>
         <h2 style="margin-top:2em;">Pause Keeper</h2>
         <p>Keeps paused playback sessions alive so Emby does not report "playback stopped" after about 60 seconds of pause.</p>
         <div class="paperList" style="padding:1em;margin:1em 0;">
