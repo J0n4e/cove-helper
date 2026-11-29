@@ -1,51 +1,54 @@
-# Pause Keeper (Emby Server plugin)
+# Cove Helper (Emby server plugin)
 
-Stops Emby Server from ending **paused** playback sessions after ~60 seconds
-(`PlaySession ... has gone idle while playing` → `Playback stopped reported by app ...`),
-which makes notification plugins (e.g. Telegram) send a false "finished playing" and then "is playing" on resume.
+Server-side helper for the Cove app on Emby 4.9 / 4.10. Everything works for **every** Emby client; Cove uses the extras when the plugin is present but never requires it.
 
-References: [emby.media #121614](https://emby.media/community/topic/121614-playback-seemingly-detected-as-constantly-finishing-when-paused),
-[emby.media #149425](https://emby.media/community/topic/149425-pausing-for-more-than-60-seconds-kills-the-play-session-%E2%80%94-cannot-resume-without-exiting-the-player).
+Formerly **Pause Keeper** (v0.1–v0.2). All Pause Keeper features are included as the "Pause Keeper" section.
 
-## How it works
+## What it does
 
-In Emby 4.9/4.10 every `PlaySessionInfo` has a 1-second timer. When its `LastPingTime` is older than
-1 minute it logs "has gone idle while playing" and calls `OnPlaybackStopped(IsAutomated=true)`.
-Some clients stop pinging while paused.
+- **Pause Keeper** – Emby ends a play session ~60 s after the last ping and reports "playback stopped" while you are merely paused (many clients stop pinging while paused). Cove Helper keeps paused sessions alive (`PlaySessionInfo.Ping` every 20 s, no playback events emitted). After *Max pause minutes* (default 120) it stops the player remotely (optional on-screen message) or lets Emby end the session.
+- **Automatic updates** – 2 minutes after Emby starts and then every 6 hours it checks the latest GitHub release of this repo. A newer version is installed only if its signature is valid (see below). Emby then shows "restart required"; with *Restart Emby automatically* on, Cove Helper restarts Emby as soon as nobody is playing anything.
+- **Info for apps** – `GET /CoveHelper/Info` (any signed-in user) tells Cove the version and capabilities:
+  ```json
+  {"Name":"Cove Helper","Version":"0.3.0","Capabilities":["pauseKeeper","autoUpdate"],
+   "PauseKeeper":{"Enabled":true,"Running":true,"MaxPauseMinutes":120,"StopPlayerAtMax":true,
+                  "SessionsKeptAlive":3,"PlayersStopped":0,"PausedNow":1}}
+  ```
+  `GET /CoveHelper/Status` (admins) is the full live status used by the settings page; `POST /CoveHelper/Update/Check` (admins) runs an update check now.
 
-Pause Keeper listens to `ISessionManager.PlaybackStart/PlaybackProgress/PlaybackStopped`, remembers play
-sessions that reported `IsPaused=true`, and every 20 s calls the public SDK method
-`PlaySessionInfo.Ping(positionTicks)` for each one that is still present and still paused. This only refreshes
-`LastPingTime`; it emits **no** playback events, so other plugins see nothing extra.
-Keep-alive stops when the session resumes, stops, disappears, or has been paused longer than `MaxPauseMinutes`.
+## Install (Unraid / Docker, once)
 
-Settings (Dashboard → Plugins → Pause Keeper): **Enabled** (on), **Max pause minutes** (120, 0 = unlimited),
-**Verbose logging** (off). Log lines are prefixed `PauseKeeper:`.
+1. **Delete the old `PauseKeeper.dll`** from `/mnt/user/appdata/emby/plugins` (Pause Keeper and Cove Helper must not run together – both would keep sessions alive and stop players).
+2. Copy `CoveHelper.dll` (from the [latest release](https://github.com/J0n4e/cove-helper/releases/latest)) to `/mnt/user/appdata/emby/plugins` (`/config/plugins` inside the container).
+3. Restart the Emby container once.
+4. Dashboard → Plugins → **Cove Helper**: the status boxes show "Running" and the installed version. If you still see an old page, reload with ⌘⇧R or use a private window (browser cache).
 
-## Install (Unraid / Docker)
+From then on updates are automatic – no more copying dlls.
 
-1. Download `PauseKeeper.dll` from the latest release.
-2. Copy it into the folder mapped to `/config/plugins` in the container, usually
-   `/mnt/user/appdata/emby/plugins`.
-3. Restart the Emby container.
-4. Dashboard → Plugins → Pause Keeper should be listed; open its settings if you want to change anything.
+Old Pause Keeper settings are not carried over (new plugin ID); the defaults are the same, re-enter them if you had changed any.
 
-## Test
+## Settings
 
-1. Start any video, pause it, and wait 2+ minutes.
-2. Check the server log (Dashboard → Logs, or `/config/logs/embyserver.txt`):
-   - expect `PauseKeeper: keeping paused session alive: ...` (one line per pause; more with verbose logging)
-   - expect **no** `has gone idle while playing` / `Playback stopped reported by app` for that session
-   - no "finished playing" Telegram message until you actually stop.
-3. Resume — playback should continue in the same session.
+| Setting | Default | |
+|---|---|---|
+| Install updates automatically | on | Scheduled checks (2 min after start, every 6 h). *Check now* works even when off. |
+| Restart Emby automatically after an update | on | Only when no session is playing (checked every minute). Off: restart yourself when the dashboard says so. |
+| Enabled (Pause Keeper) | on | Keep paused sessions alive. |
+| Max pause minutes | 120 | 0 = unlimited. |
+| Stop the player when the max pause time is reached | on | Only apps that accept remote control. |
+| Show a message before stopping / Message | on | |
+| Verbose logging | off | |
+
+## How updates are verified
+
+Each release carries `CoveHelper.dll` and `CoveHelper.dll.sig`: an RSA-3072 PKCS#1 v1.5 / SHA-256 signature made with a private key that never leaves the maintainer's machine. The plugin has the public key built in and installs a download only if the signature matches the exact dll bytes; anything unsigned, altered or signed with another key is rejected ("Signature invalid — not installed"). It writes `CoveHelper.dll.new` next to the running dll and then replaces `CoveHelper.dll`; if replacing fails, the verified `.new` file is left in place and the error is logged. Every step is logged with the prefix `CoveHelper:` in the Emby log.
+
+Publishing a release: bump the version in `CoveHelper/CoveHelper.csproj`, commit, then `scripts/release.sh X.Y.Z [notes.md]`.
 
 ## Remove
 
-Delete `PauseKeeper.dll` (and optionally `PauseKeeper.xml` in `plugins/configurations`) and restart the container.
+Delete `CoveHelper.dll` (and any `CoveHelper.dll.new`) from `/mnt/user/appdata/emby/plugins` and restart Emby. Its settings file in `plugins/configurations/` can be deleted too.
 
 ## Build
 
-```
-dotnet build PauseKeeper/PauseKeeper.csproj -c Release
-```
-Targets `netstandard2.0`, compiles against NuGet `MediaBrowser.Server.Core` 4.9.1.90.
+`dotnet build CoveHelper/CoveHelper.csproj -c Release` (netstandard2.0, NuGet `MediaBrowser.Server.Core` 4.9.1.90, compile-time only).

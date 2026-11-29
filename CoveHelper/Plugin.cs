@@ -4,12 +4,13 @@ using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
-using PauseKeeper.Configuration;
+using CoveHelper.Configuration;
 
-namespace PauseKeeper
+namespace CoveHelper
 {
     public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     {
+        public const string PluginName = "Cove Helper";
         public static Plugin Instance { get; private set; }
 
         public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer)
@@ -18,12 +19,12 @@ namespace PauseKeeper
             Instance = this;
         }
 
-        public override string Name => "Pause Keeper";
+        public override string Name => PluginName;
 
         public override string Description =>
-            "Keeps paused playback sessions alive so Emby does not report them as stopped after ~60 s.";
+            "Server helper for the Cove app (works with every client): keeps paused sessions alive, updates itself from signed GitHub releases.";
 
-        public override Guid Id => new Guid("6f3c2a8e-5d41-4b7a-9e2c-8a1f0d4b7c35");
+        public override Guid Id => new Guid("4918235a-c0e2-445d-9b1d-8d8e8b9d472d");
 
         public IEnumerable<PluginPageInfo> GetPages()
         {
@@ -31,13 +32,13 @@ namespace PauseKeeper
             {
                 new PluginPageInfo
                 {
-                    Name = "pausekeeper",
+                    Name = "covehelper",
                     EmbeddedResourcePath = GetType().Namespace + ".Configuration.configPage.html",
                     IsMainConfigPage = true
                 },
                 new PluginPageInfo
                 {
-                    Name = "pausekeeperjs",
+                    Name = "covehelperjs",
                     EmbeddedResourcePath = GetType().Namespace + ".Configuration.configPage.js"
                 }
             };

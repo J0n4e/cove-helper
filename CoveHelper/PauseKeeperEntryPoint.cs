@@ -8,9 +8,9 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Controller.Session;
 using MediaBrowser.Model.Logging;
-using PauseKeeper.Configuration;
+using CoveHelper.Configuration;
 
-namespace PauseKeeper
+namespace CoveHelper
 {
     /// <summary>
     /// Emby 4.9/4.10: each PlaySessionInfo runs a 1 s timer and, once its LastPingTime is older than
@@ -41,7 +41,7 @@ namespace PauseKeeper
             public string UserName, DeviceName, Client, ItemName;
         }
 
-        // ---- Live status (Dashboard → Plugins → Pause Keeper) ----
+        // ---- Live status (Dashboard → Plugins → Cove Helper) ----
         private static PauseKeeperEntryPoint _current;
         private DateTimeOffset _startedUtc;
         private long _sessionsKeptAlive, _totalPings, _playersStopped;
@@ -51,7 +51,7 @@ namespace PauseKeeper
         public static StatusDto Snapshot()
         {
             var me = _current;
-            if (me == null) return new StatusDto { Running = false, Enabled = Config.Enabled };
+            if (me == null) return new StatusDto { Running = false, Enabled = Config.Enabled, MaxPauseMinutes = Config.MaxPauseMinutes, StopPlayerAtMax = Config.StopPlayerAtMax };
             var now = DateTimeOffset.UtcNow;
             return new StatusDto
             {
@@ -76,7 +76,7 @@ namespace PauseKeeper
         public PauseKeeperEntryPoint(ISessionManager sessionManager, ILogManager logManager)
         {
             _sessionManager = sessionManager;
-            _logger = logManager.GetLogger("PauseKeeper");
+            _logger = logManager.GetLogger("CoveHelper");
         }
 
         private static PluginConfiguration Config =>
@@ -90,14 +90,14 @@ namespace PauseKeeper
             _timer = new Timer(OnTick, null, TimeSpan.FromSeconds(TickSeconds), TimeSpan.FromSeconds(TickSeconds));
             _startedUtc = DateTimeOffset.UtcNow;
             _current = this;
-            _logger.Info("PauseKeeper: started (Enabled={0}, MaxPauseMinutes={1})", Config.Enabled, Config.MaxPauseMinutes);
+            _logger.Info("CoveHelper: Cove Helper v" + UpdateManager.VersionString(UpdateManager.InstalledVersion) + " Pause Keeper started (Enabled={0}, MaxPauseMinutes={1})", Config.Enabled, Config.MaxPauseMinutes);
         }
 
         private static string Key(string sessionId, string playSessionId) => sessionId + "|" + (playSessionId ?? string.Empty);
 
         private void Verbose(string message, params object[] args)
         {
-            if (Config.VerboseLogging) _logger.Info("PauseKeeper: " + message, args);
+            if (Config.VerboseLogging) _logger.Info("CoveHelper: " + message, args);
         }
 
         private void OnPlaybackStart(object sender, PlaybackProgressEventArgs e) => Track(e, "start");
@@ -134,7 +134,7 @@ namespace PauseKeeper
             }
             catch (Exception ex)
             {
-                _logger.ErrorException("PauseKeeper: error handling playback event", ex);
+                _logger.ErrorException("CoveHelper: error handling playback event", ex);
             }
         }
 
@@ -150,7 +150,7 @@ namespace PauseKeeper
             }
             catch (Exception ex)
             {
-                _logger.ErrorException("PauseKeeper: error handling playback stop", ex);
+                _logger.ErrorException("CoveHelper: error handling playback stop", ex);
             }
         }
 
@@ -191,7 +191,7 @@ namespace PauseKeeper
                         Drop(kv.Key, null);
                         if (cfg.StopPlayerAtMax && session.SupportsRemoteControl)
                         {
-                            _logger.Info("PauseKeeper: {0} on {1} ({2}) paused {3:0} min > {4}; stopping the player",
+                            _logger.Info("CoveHelper: {0} on {1} ({2}) paused {3:0} min > {4}; stopping the player",
                                 session.UserName, session.DeviceName, session.Client, pausedMinutes, cfg.MaxPauseMinutes);
                             var sid = session.Id;
                             var msg = cfg.ShowStopMessage && !string.IsNullOrWhiteSpace(cfg.StopMessage) ? cfg.StopMessage : null;
@@ -199,7 +199,7 @@ namespace PauseKeeper
                         }
                         else
                         {
-                            _logger.Info("PauseKeeper: session {0} paused {1:0} min > MaxPauseMinutes {2}; letting Emby end it{3}",
+                            _logger.Info("CoveHelper: session {0} paused {1:0} min > MaxPauseMinutes {2}; letting Emby end it{3}",
                                 entry.SessionId, pausedMinutes, cfg.MaxPauseMinutes,
                                 cfg.StopPlayerAtMax ? " (the app does not accept remote control)" : "");
                         }
@@ -213,7 +213,7 @@ namespace PauseKeeper
                     _lastPingUtc = DateTimeOffset.UtcNow;
                     if (entry.PingCount == 1) Interlocked.Increment(ref _sessionsKeptAlive);
                     if (entry.PingCount == 1)
-                        _logger.Info("PauseKeeper: keeping paused session alive: {0} on {1} ({2}), playSession {3}",
+                        _logger.Info("CoveHelper: keeping paused session alive: {0} on {1} ({2}), playSession {3}",
                             session.UserName, session.DeviceName, session.Client, entry.PlaySessionId);
                     else
                         Verbose("ping #{0} session {1} playSession {2}, paused {3:0.0} min",
@@ -222,7 +222,7 @@ namespace PauseKeeper
             }
             catch (Exception ex)
             {
-                _logger.ErrorException("PauseKeeper: error in keep-alive tick", ex);
+                _logger.ErrorException("CoveHelper: error in keep-alive tick", ex);
             }
             finally
             {
@@ -248,7 +248,7 @@ namespace PauseKeeper
             }
             catch (Exception ex)
             {
-                _logger.ErrorException("PauseKeeper: could not stop the player of session " + sessionId, ex);
+                _logger.ErrorException("CoveHelper: could not stop the player of session " + sessionId, ex);
             }
         }
 

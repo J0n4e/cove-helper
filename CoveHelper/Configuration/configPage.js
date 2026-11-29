@@ -1,16 +1,28 @@
 define(['loading'], function (loading) {
     'use strict';
-    var pluginId = '6f3c2a8e-5d41-4b7a-9e2c-8a1f0d4b7c35';
+    var pluginId = '4918235a-c0e2-445d-9b1d-8d8e8b9d472d';
 
     return function (view) {
-        var form = view.querySelector('.pauseKeeperConfigForm');
+        var form = view.querySelector('.coveHelperConfigForm');
 
         var timer = null;
         function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
         function time(iso) { return iso ? new Date(iso).toLocaleTimeString() : '—'; }
         function dateTime(iso) { return iso ? new Date(iso).toLocaleString() : '—'; }
+        function renderUpdate(u) {
+            if (!u) return;
+            var line = view.querySelector('#chUpdateLine');
+            var res = u.LastResult || '';
+            var color = /^(Error|Signature)/.test(res) ? '#e53935' : (u.PendingVersion ? '#fb8c00' : '#43a047');
+            line.innerHTML = '<span style="color:' + color + ';">&#9679;</span> Installed <b>v' + esc(u.InstalledVersion) + '</b> · ' + esc(u.Checking ? 'Checking…' : res);
+            view.querySelector('#chUpdateInfo').textContent = 'Latest seen: ' + (u.LatestSeenVersion ? 'v' + u.LatestSeenVersion : '—')
+                + ' · last check ' + dateTime(u.LastCheckUtc)
+                + (u.RestartPending ? ' · Emby restart required' + (u.AutoRestart && u.CanSelfRestart ? ' (automatic when nobody is playing)' : '') : '');
+        }
         function refreshStatus() {
-            ApiClient.getJSON(ApiClient.getUrl('PauseKeeper/Status')).then(function (s) {
+            ApiClient.getJSON(ApiClient.getUrl('CoveHelper/Status')).then(function (all) {
+                renderUpdate(all.Update);
+                var s = all.PauseKeeper || {};
                 var line = view.querySelector('#pkStatusLine');
                 if (!s.Running) {
                     line.innerHTML = '<span style="color:#e53935;">&#9679;</span> <b>Not running</b> — Emby did not start the background service. Restart the server.';
@@ -34,6 +46,13 @@ define(['loading'], function (loading) {
             });
         }
 
+        view.querySelector('#chCheckNow').addEventListener('click', function () {
+            view.querySelector('#chUpdateLine').textContent = 'Checking…';
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('CoveHelper/Update/Check'), dataType: 'json' }).then(renderUpdate, function () {
+                view.querySelector('#chUpdateLine').textContent = 'Check failed — see the Emby log (CoveHelper:).';
+            });
+        });
+
         view.addEventListener('viewhide', function () { if (timer) { clearInterval(timer); timer = null; } });
 
         view.addEventListener('viewshow', function () {
@@ -48,6 +67,8 @@ define(['loading'], function (loading) {
                 view.querySelector('#pkStopAtMax').checked = c.StopPlayerAtMax !== false;
                 view.querySelector('#pkShowMsg').checked = c.ShowStopMessage !== false;
                 view.querySelector('#pkMsg').value = c.StopMessage || 'Playback stopped after a long pause.';
+                view.querySelector('#chAutoUpdate').checked = c.AutoUpdate !== false;
+                view.querySelector('#chAutoRestart').checked = c.AutoRestart !== false;
                 loading.hide();
             });
         });
@@ -63,6 +84,8 @@ define(['loading'], function (loading) {
                 c.StopPlayerAtMax = view.querySelector('#pkStopAtMax').checked;
                 c.ShowStopMessage = view.querySelector('#pkShowMsg').checked;
                 c.StopMessage = view.querySelector('#pkMsg').value || 'Playback stopped after a long pause.';
+                c.AutoUpdate = view.querySelector('#chAutoUpdate').checked;
+                c.AutoRestart = view.querySelector('#chAutoRestart').checked;
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);
                 });

@@ -1,13 +1,29 @@
 <!DOCTYPE html>
 <html>
-<head><title>Pause Keeper</title></head>
+<head><title>Cove Helper</title></head>
 <body>
-<div data-role="page" class="page type-interior pluginConfigurationPage pauseKeeperConfigPage"
-     data-require="emby-input,emby-button,emby-checkbox" data-controller="__plugin/pausekeeperjs">
+<div data-role="page" class="page type-interior pluginConfigurationPage coveHelperConfigPage"
+     data-require="emby-input,emby-button,emby-checkbox" data-controller="__plugin/covehelperjs">
   <div data-role="content">
     <div class="content-primary">
-      <form class="pauseKeeperConfigForm">
-        <h2>Pause Keeper</h2>
+      <form class="coveHelperConfigForm">
+        <h2>Cove Helper</h2>
+        <p>Server helper for the Cove app. Everything here works for every Emby client; Cove just uses it when it is present.</p>
+        <div class="paperList" style="padding:1em;margin:1em 0;">
+          <h3 style="margin-top:0;">Updates</h3>
+          <div id="chUpdateLine">Loading…</div>
+          <div id="chUpdateInfo" class="fieldDescription" style="margin-top:.5em;"></div>
+          <div style="margin-top:.75em;"><button is="emby-button" type="button" id="chCheckNow" class="raised"><span>Check now</span></button></div>
+        </div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="chAutoUpdate" /><span>Install updates automatically</span></label>
+          <div class="fieldDescription checkboxFieldDescription">Checks GitHub (J0n4e/cove-helper) 2 minutes after start and every 6 hours. Only files signed with the Cove Helper release key are installed.</div>
+        </div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="chAutoRestart" /><span>Restart Emby automatically after an update</span></label>
+          <div class="fieldDescription checkboxFieldDescription">Waits until nobody is playing anything. Off: the dashboard shows "restart required" and you restart yourself.</div>
+        </div>
+        <h2 style="margin-top:2em;">Pause Keeper</h2>
         <p>Keeps paused playback sessions alive so Emby does not report "playback stopped" after about 60 seconds of pause.</p>
         <div class="paperList" style="padding:1em;margin:1em 0;">
           <h3 style="margin-top:0;">Live status</h3>
