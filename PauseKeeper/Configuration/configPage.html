@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head><title>Pause Keeper</title></head>
+<body>
+<div data-role="page" class="page type-interior pluginConfigurationPage pauseKeeperConfigPage"
+     data-require="emby-input,emby-button,emby-checkbox" data-controller="__plugin/pausekeeperjs">
+  <div data-role="content">
+    <div class="content-primary">
+      <form class="pauseKeeperConfigForm">
+        <h2>Pause Keeper</h2>
+        <p>Keeps paused playback sessions alive so Emby does not report "playback stopped" after about 60 seconds of pause.</p>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="pkEnabled" /><span>Enabled</span></label>
+        </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="number" id="pkMaxPauseMinutes" min="0" max="10080" label="Max pause minutes (0 = unlimited):" />
+          <div class="fieldDescription">After this long paused, the session is no longer kept alive and Emby's normal idle handling applies.</div>
+        </div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="pkVerbose" /><span>Verbose logging</span></label>
+        </div>
+        <div>
+          <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+</body>
+</html>

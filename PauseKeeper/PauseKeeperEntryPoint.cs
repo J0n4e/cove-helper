@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Concurrent;
+using System.Linq;
+using System.Threading;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Plugins;
+using MediaBrowser.Controller.Session;
+using MediaBrowser.Model.Logging;
+using PauseKeeper.Configuration;
+
+namespace PauseKeeper
+{
+    /// <summary>
+    /// Emby 4.9/4.10: each PlaySessionInfo runs a 1 s timer and, once its LastPingTime is older than
+    /// one minute, logs "has gone idle while playing" and calls OnPlaybackStopped (IsAutomated=true).
+    /// Many clients stop pinging while paused. While a play session is paused we call the public
+    /// PlaySessionInfo.Ping(positionTicks) every ~20 s, which only refreshes LastPingTime and restarts the
+    /// automatic-progress timer (that timer does nothing for paused sessions). No playback events are
+    /// emitted by this plugin.
+    /// </summary>
+    public class PauseKeeperEntryPoint : IServerEntryPoint
+    {
+        private const int TickSeconds = 20;
+
+        private readonly ISessionManager _sessionManager;
+        private readonly ILogger _logger;
+        private readonly ConcurrentDictionary<string, PausedEntry> _paused =
+            new ConcurrentDictionary<string, PausedEntry>(StringComparer.OrdinalIgnoreCase);
+        private Timer _timer;
+        private int _ticking;
+
+        private sealed class PausedEntry
+        {
+            public string SessionId;
+            public string PlaySessionId;
+            public PlaySessionInfo PlaySession;
+            public DateTimeOffset PausedSince;
+            public long PingCount;
+        }
+
+        public PauseKeeperEntryPoint(ISessionManager sessionManager, ILogManager logManager)
+        {
+            _sessionManager = sessionManager;
+            _logger = logManager.GetLogger("PauseKeeper");
+        }
+
+        private static PluginConfiguration Config =>
+            Plugin.Instance?.Configuration ?? new PluginConfiguration();
+
+        public void Run()
+        {
+            _sessionManager.PlaybackStart += OnPlaybackStart;
+            _sessionManager.PlaybackProgress += OnPlaybackProgress;
+            _sessionManager.PlaybackStopped += OnPlaybackStopped;
+            _timer = new Timer(OnTick, null, TimeSpan.FromSeconds(TickSeconds), TimeSpan.FromSeconds(TickSeconds));
+            _logger.Info("PauseKeeper: started (Enabled={0}, MaxPauseMinutes={1})", Config.Enabled, Config.MaxPauseMinutes);
+        }
+
+        private static string Key(string sessionId, string playSessionId) => sessionId + "|" + (playSessionId ?? string.Empty);
+
+        private void Verbose(string message, params object[] args)
+        {
+            if (Config.VerboseLogging) _logger.Info("PauseKeeper: " + message, args);
+        }
+
+        private void OnPlaybackStart(object sender, PlaybackProgressEventArgs e) => Track(e, "start");
+
+        private void OnPlaybackProgress(object sender, PlaybackProgressEventArgs e) => Track(e, "progress");
+
+        private void Track(PlaybackProgressEventArgs e, string source)
+        {
+            try
+            {
+                var sessionId = e?.Session?.Id;
+                if (string.IsNullOrEmpty(sessionId)) return;
+                var playSessionId = e.PlaySessionId ?? e.PlaySession?.Id;
+                var key = Key(sessionId, playSessionId);
+
+                if (e.IsPaused)
+                {
+                    var added = false;
+                    _paused.GetOrAdd(key, _ =>
+                    {
+                        added = true;
+                        return new PausedEntry { SessionId = sessionId, PlaySessionId = playSessionId, PlaySession = e.PlaySession, PausedSince = DateTimeOffset.UtcNow };
+                    });
+                    if (added)
+                        Verbose("paused: session {0} playSession {1} ({2}, {3}) via {4}", sessionId, playSessionId, e.DeviceName, e.ClientName, source);
+                }
+                else if (_paused.TryRemove(key, out var entry))
+                {
+                    Verbose("resumed: session {0} playSession {1} after {2:0.0} min, {3} keep-alive ping(s)",
+                        sessionId, playSessionId, (DateTimeOffset.UtcNow - entry.PausedSince).TotalMinutes, entry.PingCount);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.ErrorException("PauseKeeper: error handling playback event", ex);
+            }
+        }
+
+        private void OnPlaybackStopped(object sender, PlaybackStopEventArgs e)
+        {
+            try
+            {
+                var sessionId = e?.Session?.Id;
+                if (string.IsNullOrEmpty(sessionId)) return;
+                var playSessionId = e.PlaySessionId ?? e.PlaySession?.Id;
+                if (_paused.TryRemove(Key(sessionId, playSessionId), out _))
+                    Verbose("stopped: session {0} playSession {1} (automated={2})", sessionId, playSessionId, e.IsAutomated);
+            }
+            catch (Exception ex)
+            {
+                _logger.ErrorException("PauseKeeper: error handling playback stop", ex);
+            }
+        }
+
+        private void OnTick(object state)
+        {
+            if (Interlocked.Exchange(ref _ticking, 1) == 1) return;
+            try
+            {
+                if (_paused.IsEmpty) return;
+                var cfg = Config;
+                var sessions = _sessionManager.Sessions.ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
+
+                foreach (var kv in _paused.ToArray())
+                {
+                    var entry = kv.Value;
+                    if (!sessions.TryGetValue(entry.SessionId, out var session))
+                    {
+                        Drop(kv.Key, "session gone"); continue;
+                    }
+                    if (!cfg.Enabled)
+                    {
+                        Drop(kv.Key, "plugin disabled"); continue;
+                    }
+                    var playSession = entry.PlaySession
+                        ?? (string.IsNullOrEmpty(entry.PlaySessionId) ? null : session.GetPlaySessionInfo(entry.PlaySessionId));
+                    if (playSession == null)
+                    {
+                        Drop(kv.Key, "play session not found"); continue;
+                    }
+                    var stillPaused = playSession.PlayState?.IsPaused ?? session.PlayState?.IsPaused ?? false;
+                    if (!stillPaused)
+                    {
+                        Drop(kv.Key, "no longer paused"); continue;
+                    }
+                    var pausedMinutes = (DateTimeOffset.UtcNow - entry.PausedSince).TotalMinutes;
+                    if (cfg.MaxPauseMinutes > 0 && pausedMinutes > cfg.MaxPauseMinutes)
+                    {
+                        _logger.Info("PauseKeeper: session {0} paused {1:0} min > MaxPauseMinutes {2}; letting Emby idle it out",
+                            entry.SessionId, pausedMinutes, cfg.MaxPauseMinutes);
+                        Drop(kv.Key, null); continue;
+                    }
+
+                    var position = playSession.PlayState?.PositionTicks ?? session.PlayState?.PositionTicks ?? 0;
+                    playSession.Ping(position);
+                    entry.PingCount++;
+                    if (entry.PingCount == 1)
+                        _logger.Info("PauseKeeper: keeping paused session alive: {0} on {1} ({2}), playSession {3}",
+                            session.UserName, session.DeviceName, session.Client, entry.PlaySessionId);
+                    else
+                        Verbose("ping #{0} session {1} playSession {2}, paused {3:0.0} min",
+                            entry.PingCount, entry.SessionId, entry.PlaySessionId, pausedMinutes);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.ErrorException("PauseKeeper: error in keep-alive tick", ex);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _ticking, 0);
+            }
+        }
+
+        private void Drop(string key, string reason)
+        {
+            if (_paused.TryRemove(key, out var entry) && reason != null)
+                Verbose("untracking session {0} playSession {1}: {2}", entry.SessionId, entry.PlaySessionId, reason);
+        }
+
+        public void Dispose()
+        {
+            _sessionManager.PlaybackStart -= OnPlaybackStart;
+            _sessionManager.PlaybackProgress -= OnPlaybackProgress;
+            _sessionManager.PlaybackStopped -= OnPlaybackStopped;
+            _timer?.Dispose();
+            _timer = null;
+            _paused.Clear();
+        }
+    }
+}
