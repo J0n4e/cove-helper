@@ -28,6 +28,7 @@ define(['loading'], function (loading) {
                     : (!rk.Enabled ? '<span style="color:#fb8c00;">&#9679;</span> <b>Off</b>'
                         : '<span style="color:#43a047;">&#9679;</span> <b>On</b>') + ' · ' + esc(rk.ResumePointsKept || 0) + ' resume point(s) kept'
                         + (rk.LastResumeKeptUtc ? ' · last ' + esc(dateTime(rk.LastResumeKeptUtc)) + (rk.LastItem ? ' (' + esc(rk.LastItem) + ')' : '') : '')
+                        + (rk.LastSkippedReason ? '<br/>Last skipped: ' + esc(rk.LastSkippedItem || '?') + ' — ' + esc(rk.LastSkippedReason) + (rk.LastSkippedUtc ? ' (' + esc(dateTime(rk.LastSkippedUtc)) + ')' : '') : '')
                         + (rk.Error ? '<br/><span style="color:#e53935;">' + esc(rk.Error) + '</span>' : '');
                 var sw = all.SubtitleWatcher || {};
                 var swl = sw.LastSubtitleScan;
