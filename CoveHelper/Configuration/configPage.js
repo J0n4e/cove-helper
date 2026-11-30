@@ -125,6 +125,7 @@ define(['loading'], function (loading) {
                 view.querySelector('#chAutoRestart').checked = c.AutoRestart !== false;
                 view.querySelector('#chBeta').checked = !!c.BetaUpdates;
                 view.querySelector('#rkEnabled').checked = c.KeepShortResume !== false;
+                view.querySelector('#rkPlayed').checked = c.KeepResumeForPlayed !== false;
                 view.querySelector('#rkMinSeconds').value = (c.MinResumeSeconds == null ? 60 : c.MinResumeSeconds);
                 view.querySelector('#swEnabled').checked = c.WatchSubtitles !== false;
                 view.querySelector('#niEnabled').checked = c.NotifyNewItems !== false;
@@ -152,6 +153,7 @@ define(['loading'], function (loading) {
                 c.AutoRestart = view.querySelector('#chAutoRestart').checked;
                 c.BetaUpdates = view.querySelector('#chBeta').checked;
                 c.KeepShortResume = view.querySelector('#rkEnabled').checked;
+                c.KeepResumeForPlayed = view.querySelector('#rkPlayed').checked;
                 var ms = parseInt(view.querySelector('#rkMinSeconds').value, 10);
                 c.MinResumeSeconds = isNaN(ms) || ms < 1 ? 60 : ms;
                 c.WatchSubtitles = view.querySelector('#swEnabled').checked;

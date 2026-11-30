@@ -19,6 +19,7 @@ namespace CoveHelper
         public bool Enabled { get; set; }
         public bool Running { get; set; }
         public int MinResumeSeconds { get; set; }
+        public bool KeepResumeForPlayed { get; set; }
         public long ResumePointsKept { get; set; }
         public string LastResumeKeptUtc { get; set; }
         public string LastItem { get; set; }
@@ -41,7 +42,8 @@ namespace CoveHelper
     ///  3. also watch IUserDataManager.UserDataSaved: a zeroed, unplayed Video save with a recent remembered position
     ///     schedules a keep once that item is no longer playing;
     ///  4. re-check 5 s and 30 s after writing and rewrite once if Emby zeroed it again.
-    /// Played / PlayCount / LastPlayedDate are never touched.
+    /// Played / PlayCount / LastPlayedDate are never touched. With KeepResumeForPlayed, already-played items (rewatch)
+    /// also get the position; Emby's Resume query (IsResumable, IsPlayed unset) filters only playbackPositionTicks > 0.
     /// </summary>
     public class ResumeKeeper : IServerEntryPoint
     {
@@ -84,6 +86,7 @@ namespace CoveHelper
                 Enabled = cfg.KeepShortResume,
                 Running = me != null,
                 MinResumeSeconds = cfg.MinResumeSeconds,
+                KeepResumeForPlayed = cfg.KeepResumeForPlayed,
                 ResumePointsKept = me == null ? 0 : Interlocked.Read(ref me._kept),
                 LastResumeKeptUtc = me?._lastKept?.ToString("o"),
                 LastItem = me?._lastItem,
@@ -180,7 +183,7 @@ namespace CoveHelper
                 name = item?.Name ?? e.MediaInfo?.Name;
                 if (item == null) { Skip(name, "stop report without a known item (PlaySessionId " + (e.PlaySessionId ?? "none") + ")"); return; }
                 if (!(item is Video video)) return;                        // audio/books: not ours, no log spam
-                if (e.PlayedToCompletion) { Skip(name, "Emby marked it played"); return; }
+                if (e.PlayedToCompletion) { Skip(name, "Emby marked it played (played to completion)"); return; }
                 var users = e.Users?.Where(u => u != null).ToArray();
                 if (users == null || users.Length == 0) { Skip(name, "no user on the session"); return; }
                 foreach (var user in users)
@@ -207,7 +210,8 @@ namespace CoveHelper
                 if (_ourSave || e == null || !Config.KeepShortResume) return;
                 if (e.SaveReason != UserDataSaveReason.PlaybackFinished && e.SaveReason != UserDataSaveReason.PlaybackProgress) return;
                 if (!(e.Item is Video video) || e.User == null || e.UserData == null) return;
-                if (e.UserData.Played || e.UserData.PlaybackPositionTicks > 0) return;
+                if (e.UserData.PlaybackPositionTicks > 0) return;
+                if (e.UserData.Played && !Config.KeepResumeForPlayed) return;
                 var t = Recent(e.User, video);
                 if (t == null || CheckRules(video, t.Position, Config) != null) return;
                 // During playback every progress save zeroes it; ScheduleKeep waits until the item is no longer playing.
@@ -278,12 +282,14 @@ namespace CoveHelper
         {
             var data = _userDataManager.GetUserData(user, item);
             if (data == null) { Skip(item.Name, "no user data"); return false; }
-            if (data.Played) { Skip(item.Name, "Emby marked it played"); return false; }
+            var rewatch = data.Played;
+            if (rewatch && !Config.KeepResumeForPlayed) { Skip(item.Name, "already watched (rewatch keeping off)"); return false; }
             if (data.PlaybackPositionTicks > 0)
             {
                 if (first) Skip(item.Name, "Emby already kept a resume point (" + Clock(data.PlaybackPositionTicks) + ")");
                 return false;
             }
+            // Only the position is written; Played / PlayCount / LastPlayedDate stay as they are (rewatch keeps "watched").
             data.PlaybackPositionTicks = position;
             data.PlaystateLastModified = DateTimeOffset.UtcNow;
             _ourSave = true;
@@ -297,15 +303,16 @@ namespace CoveHelper
             _lastKept = DateTimeOffset.UtcNow;
             _lastItem = item.Name;
             _error = null;
-            _logger.Info("CoveHelper: Resume Keeper kept {0} at {1} for {2}{3}", item.Name, Clock(position), user.Name,
-                first ? " (from " + source + ")" : " (rewritten: Emby zeroed it again)");
+            _logger.Info("CoveHelper: Resume Keeper kept {0} at {1} for {2}{3}{4}", item.Name, Clock(position), user.Name,
+                rewatch ? " (rewatch)" : "", first ? " (from " + source + ")" : " (rewritten: Emby zeroed it again)");
             return true;
         }
 
         private bool Recheck(User user, Video item, long position)
         {
             var data = _userDataManager.GetUserData(user, item);
-            if (data == null || data.Played || data.PlaybackPositionTicks > 0) return false;
+            if (data == null || data.PlaybackPositionTicks > 0) return false;
+            if (data.Played && !Config.KeepResumeForPlayed) return false;
             if (IsPlaying(user, item)) return false;   // a new playback started; its own stop is handled separately
             return Write(user, item, position, "recheck", false);
         }

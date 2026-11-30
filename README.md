@@ -68,10 +68,10 @@ Publishing: set `Version`/`InformationalVersion` (e.g. `0.3.0-beta.2`) and `Asse
 All endpoints need an Emby access token (`X-Emby-Token`). Field names are stable.
 
 - `GET /CoveHelper/Info` (any signed-in user)
-  `{"Name","Version","PluginId":"4918235a-c0e2-445d-9b1d-8d8e8b9d472d","SettingsSchema":2,"Capabilities":["pauseKeeper","autoUpdate","manage","resumeKeeper","subtitleWatcher","newItems"],"PauseKeeper":{"Enabled","Running","MaxPauseMinutes","StopPlayerAtMax","SessionsKeptAlive","PlayersStopped","PausedNow"},"ResumeKeeper":{"Enabled":bool,"MinResumeSeconds":int,"ResumePointsKept":long},"SubtitleWatcher":{"Enabled":bool,"Running":bool,"Folders":int,"Scans":long},"NewItems":{"Enabled":bool,"DelaySeconds":int,"Sent":long}}`
+  `{"Name","Version","PluginId":"4918235a-c0e2-445d-9b1d-8d8e8b9d472d","SettingsSchema":2,"Capabilities":["pauseKeeper","autoUpdate","manage","resumeKeeper","subtitleWatcher","newItems"],"PauseKeeper":{"Enabled","Running","MaxPauseMinutes","StopPlayerAtMax","SessionsKeptAlive","PlayersStopped","PausedNow"},"ResumeKeeper":{"Enabled":bool,"MinResumeSeconds":int,"KeepResumeForPlayed":bool,"ResumePointsKept":long},"SubtitleWatcher":{"Enabled":bool,"Running":bool,"Folders":int,"Scans":long},"NewItems":{"Enabled":bool,"DelaySeconds":int,"Sent":long}}`
   `resumeKeeper` / `subtitleWatcher` / `newItems` are listed only while their setting is on (0.3.0-beta.5+ / newItems 0.3.0-beta.6+). SettingsSchema 2 since 0.3.0-beta.6 (adds `NotifyNewItems`, `NotifyDelaySeconds`).
 - `GET /CoveHelper/Status` (admin)
-  `{"Name","Version","PauseKeeper":{"Running","Enabled","MaxPauseMinutes","StartedUtc","SessionsKeptAlive","TotalPings","LastPingUtc","PlayersStopped","LastStopUtc","StopPlayerAtMax","Paused":[{"User","Device","Client","Item","PausedMinutes","Pings"}]},"ResumeKeeper":{"Enabled","Running","MinResumeSeconds","ResumePointsKept","LastResumeKeptUtc","LastItem","LastSkippedUtc","LastSkippedItem","LastSkippedReason","Error"},"SubtitleWatcher":{"Enabled","Running","Folders","Scans","LastSubtitleScan":{"File","Item","Utc"},"Error"},"NewItems":{"Enabled","Running","DelaySeconds","Pending","Sent","Deduplicated","LastSentUtc","LastItem","Error"},"Update":{"InstalledVersion","LatestSeenVersion","LastCheckUtc","LastResult","PendingVersion","RestartPending","AutoUpdate","AutoRestart","BetaUpdates","Channel":"stable|beta","OnBeta","CanSelfRestart","Checking"}}`
+  `{"Name","Version","PauseKeeper":{"Running","Enabled","MaxPauseMinutes","StartedUtc","SessionsKeptAlive","TotalPings","LastPingUtc","PlayersStopped","LastStopUtc","StopPlayerAtMax","Paused":[{"User","Device","Client","Item","PausedMinutes","Pings"}]},"ResumeKeeper":{"Enabled","Running","MinResumeSeconds","KeepResumeForPlayed","ResumePointsKept","LastResumeKeptUtc","LastItem","LastSkippedUtc","LastSkippedItem","LastSkippedReason","Error"},"SubtitleWatcher":{"Enabled","Running","Folders","Scans","LastSubtitleScan":{"File","Item","Utc"},"Error"},"NewItems":{"Enabled","Running","DelaySeconds","Pending","Sent","Deduplicated","LastSentUtc","LastItem","Error"},"Update":{"InstalledVersion","LatestSeenVersion","LastCheckUtc","LastResult","PendingVersion","RestartPending","AutoUpdate","AutoRestart","BetaUpdates","Channel":"stable|beta","OnBeta","CanSelfRestart","Checking"}}`
 - `GET /CoveHelper/Added?since=<ISO-8601>&limit=<n>` (any signed-in user; limit default 50, max 200) – catch-up after the app was offline. Events newer than `since` (by the time Cove Helper announced them), only items the calling user can see, newest first:
   `{"Items":[<item>],"Now":"2026-11-29T12:00:00.000Z"}` – store `Now` and pass it as `since` next time.
 - WebSocket message (Emby's normal `/embywebsocket` connection, every session of each user with at least one visible item):
@@ -96,6 +96,7 @@ Settings are read/written with Emby's own `GET` / `POST /Plugins/4918235a-c0e2-4
 | `StopMessage` | string | `"Playback stopped after a long pause."` |
 | `KeepShortResume` | bool | `true` |
 | `MinResumeSeconds` | int | `60` |
+| `KeepResumeForPlayed` | bool | `true` (SettingsSchema 6) |
 | `WatchSubtitles` | bool | `true` |
 | `NotifyNewItems` | bool | `true` |
 | `NotifyDelaySeconds` | int | `60` (5–3600) |
@@ -160,6 +161,14 @@ Cove's Activity → **Insights**, **Year in review** and **Cleanup** used to loa
 - Full JSON contract: [`docs/stats-contract.md`](docs/stats-contract.md).
 - Setting `LibraryStats` (default on). Info: capability `libraryStats` while on, block `LibraryStats {Enabled, ComputedUtc}`; Status: `LibraryStats {Enabled, Running, ComputedUtc, DurationSeconds, Items, PlaybackReportingAvailable, Error}`. SettingsSchema 5.
 - Log: `CoveHelper: Library Stats done in N s: … plays …, … titles, … users`.
+
+## Resume Keeper for rewatches (0.3.0-beta.11)
+
+- Setting `KeepResumeForPlayed` (default on): a title already marked played (e.g. a movie watched before, rewatched for a few minutes) also gets its resume position kept. Only `PlaybackPositionTicks` is written; `Played`, `PlayCount` and `LastPlayedDate` are never changed, so it stays "watched".
+- Same rules as for unplayed titles: at least `MinResumeSeconds`, below 90 % of the runtime, not played to completion; re-check after 5 s / 30 s.
+- Emby 4.10.2's `/Users/{id}/Items/Resume` filters only `playbackPositionTicks > 0` (IsPlayed is not set), so such titles appear in Continue Watching.
+- Off: skip reason `already watched (rewatch keeping off)`. Log line for a kept rewatch ends with `(rewatch)`.
+- Info/Status `ResumeKeeper` block gains `KeepResumeForPlayed`. SettingsSchema 6.
 
 ## Remove
 

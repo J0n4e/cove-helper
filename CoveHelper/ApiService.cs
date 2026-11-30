@@ -60,6 +60,7 @@ namespace CoveHelper
     {
         public bool Enabled { get; set; }
         public int MinResumeSeconds { get; set; }
+        public bool KeepResumeForPlayed { get; set; }
         public long ResumePointsKept { get; set; }
     }
 
@@ -197,7 +198,7 @@ namespace CoveHelper
 
     public class CoveHelperService : IService, IRequiresRequest
     {
-        public const int SettingsSchemaVersion = 5;
+        public const int SettingsSchemaVersion = 6;
         private readonly IAuthorizationContext _authContext;
 
         public CoveHelperService(IAuthorizationContext authContext) { _authContext = authContext; }
@@ -245,7 +246,7 @@ namespace CoveHelper
                     PlayersStopped = s.PlayersStopped,
                     PausedNow = s.Paused?.Length ?? 0
                 },
-                ResumeKeeper = new ResumeKeeperInfoDto { Enabled = rk.Enabled, MinResumeSeconds = rk.MinResumeSeconds, ResumePointsKept = rk.ResumePointsKept },
+                ResumeKeeper = new ResumeKeeperInfoDto { Enabled = rk.Enabled, MinResumeSeconds = rk.MinResumeSeconds, KeepResumeForPlayed = rk.KeepResumeForPlayed, ResumePointsKept = rk.ResumePointsKept },
                 SubtitleWatcher = new SubtitleWatcherInfoDto { Enabled = sw.Enabled, Running = sw.Running, Folders = sw.Folders, Scans = sw.Scans },
                 NewItems = new NewItemsInfoDto { Enabled = ni.Enabled, DelaySeconds = ni.DelaySeconds, Sent = ni.Sent },
                 Markers = new MarkersInfoDto { Enabled = mk.Enabled, FillCreditsFromSeason = mk.FillCreditsFromSeason, IntrosFilled = mk.IntrosFilled, CreditsFilled = mk.CreditsFilled, LastRunUtc = mk.LastRunUtc },

@@ -20,6 +20,9 @@ namespace CoveHelper.Configuration
         /// <summary>Only keep positions of at least this many seconds.</summary>
         public int MinResumeSeconds { get; set; } = 60;
 
+        /// <summary>Also keep resume points for titles already marked played (rewatching); Played stays untouched.</summary>
+        public bool KeepResumeForPlayed { get; set; } = true;
+
         // ---- Subtitle Watcher ----
         /// <summary>Scan an item when a subtitle file appears next to its video.</summary>
         public bool WatchSubtitles { get; set; } = true;
