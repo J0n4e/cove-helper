@@ -54,6 +54,12 @@ define(['loading'], function (loading) {
                     + ' · ' + esc(pi.Requests || 0) + ' request(s)' + (pi.LastRequestUtc ? ' · last ' + esc(dateTime(pi.LastRequestUtc)) : '')
                     + ' · ' + esc(pi.ActiveTranscodes || 0) + ' transcode(s) now · hardware: ' + esc(pi.HardwareAcceleration || 'unknown')
                     + (pi.Error ? '<br/><span style="color:#e53935;">' + esc(pi.Error) + '</span>' : '');
+                var ls = all.LibraryStats || {};
+                view.querySelector('#lsStatusLine').innerHTML = (!ls.Enabled ? '<span style="color:#fb8c00;">&#9679;</span> <b>Off</b>'
+                        : '<span style="color:#43a047;">&#9679;</span> <b>' + (ls.Running ? 'Computing now…' : 'On') + '</b>')
+                    + ' · last computed ' + esc(dateTime(ls.ComputedUtc)) + (ls.ComputedUtc ? ' in ' + esc(ls.DurationSeconds) + ' s · ' + esc(ls.Items || 0) + ' titles' : '')
+                    + (ls.PlaybackReportingAvailable === false ? ' · Playback Reporting not found (Insights need it)' : '')
+                    + (ls.Error ? '<br/><span style="color:#e53935;">' + esc(ls.Error) + '</span>' : '');
                 var s = all.PauseKeeper || {};
                 var line = view.querySelector('#pkStatusLine');
                 if (!s.Running) {
@@ -87,6 +93,9 @@ define(['loading'], function (loading) {
 
         view.querySelector('#mkRun').addEventListener('click', function () {
             ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('CoveHelper/Markers/Run'), dataType: 'json' }).then(refreshStatus, refreshStatus);
+        });
+        view.querySelector('#lsRun').addEventListener('click', function () {
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('CoveHelper/Stats/Refresh'), dataType: 'json' }).then(refreshStatus, refreshStatus);
         });
         view.querySelector('#mkUndo').addEventListener('click', function () {
             if (!confirm('Remove every marker Cove Helper added and turn the Marker Filler off?')) return;
@@ -122,6 +131,7 @@ define(['loading'], function (loading) {
                 view.querySelector('#mkEnabled').checked = c.FillMarkers !== false;
                 view.querySelector('#mkSeason').checked = c.FillCreditsFromSeason !== false;
                 view.querySelector('#piEnabled').checked = c.PlaybackInsight !== false;
+                view.querySelector('#lsEnabled').checked = c.LibraryStats !== false;
                 loading.hide();
             });
         });
@@ -150,6 +160,7 @@ define(['loading'], function (loading) {
                 c.FillMarkers = view.querySelector('#mkEnabled').checked;
                 c.FillCreditsFromSeason = view.querySelector('#mkSeason').checked;
                 c.PlaybackInsight = view.querySelector('#piEnabled').checked;
+                c.LibraryStats = view.querySelector('#lsEnabled').checked;
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);
                 });

@@ -40,6 +40,10 @@ namespace CoveHelper.Configuration
         /// <summary>Answer GET /CoveHelper/Playback/Insight (server load, hardware codecs, limits, subtitle costs).</summary>
         public bool PlaybackInsight { get; set; } = true;
 
+        // ---- Library Stats ----
+        /// <summary>Pre-compute Cove's Insights, Year in review and Cleanup in a nightly task and serve them under /CoveHelper/Stats.</summary>
+        public bool LibraryStats { get; set; } = true;
+
         // ---- Updates ----
         /// <summary>Check GitHub releases and install signed updates automatically.</summary>
         public bool AutoUpdate { get; set; } = true;

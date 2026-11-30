@@ -104,6 +104,13 @@
           <label><input is="emby-checkbox" type="checkbox" id="piEnabled" /><span>Answer playback insight requests</span></label>
           <div class="fieldDescription checkboxFieldDescription">The server counts as busy with 2 or more transcodes and no hardware encoder, or 4 or more with one.</div>
         </div>
+        <h2 style="margin-top:2em;">Library Stats</h2>
+        <p>Pre-computes what Cove's Activity → Insights, Year in review and Cleanup work out on the Mac (plays from the Playback Reporting plugin, every user's watch state), so those pages open instantly. Runs at 03:00 (Scheduled Tasks → "Cove Helper: library statistics"), 30 minutes after library changes and on demand. Read-only: never changes Playback Reporting's data.</p>
+        <div class="paperList" style="padding:1em;margin:1em 0;"><div id="lsStatusLine">Loading…</div>
+          <div style="margin-top:.75em;"><button is="emby-button" type="button" id="lsRun" class="raised"><span>Compute now</span></button></div></div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="lsEnabled" /><span>Pre-compute library statistics</span></label>
+        </div>
         <div>
           <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
         </div>

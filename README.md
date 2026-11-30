@@ -11,6 +11,7 @@ Formerly **Pause Keeper** (v0.1–v0.2). All Pause Keeper features are included 
 - **Subtitle Watcher** – watches the folders of all video libraries. When a subtitle file (`.srt .ass .ssa .vtt .sub .idx .sup .smi`) is created or renamed next to a video (or in a subfolder of it, e.g. `Subs/`), the video is scanned 10 s later – the same as the item's *Scan for new and updated files* (metadata and images are not replaced), so the subtitle appears without a library scan. Log: `CoveHelper: new subtitle <file>, refreshing <item>`. If the folder watcher can't start (e.g. inotify limit in Docker: `fs.inotify.max_user_watches`), the settings page shows *Subtitle watcher: not available (…)* and everything else keeps working; library folders are re-read every 30 minutes.
 - **New Items** – when a movie, an episode or a new series is added to any library, apps signed in to Emby (Cove) are told right away over Emby's WebSocket (message `CoveHelperItemsAdded`). Cove Helper waits until the item has settled (no change for *Settle time*, default 60 s, and real metadata instead of the file name – at most 10 extra minutes), merges the same media found in several libraries within 6 h into ONE event (movies: same Imdb/Tmdb/Tvdb id; episodes: same series id + season + episode; otherwise same name + year + type), groups everything settled within 10 s into one message, and sends each user only the items they can see. Trailers/extras, virtual (missing) items and folders other than series are ignored. The last 200 events are kept in `newitems.json` in the plugin's data folder (survive a restart) for `GET /CoveHelper/Added`. Log: `CoveHelper: New Items sent N item(s) (…)`.
 - **Playback Insight** – `GET /CoveHelper/Playback/Insight`: server load, hardware transcoding, tone mapping, user limits and subtitle costs for one item before playback (see below).
+- **Library Stats** – pre-computes Cove's Insights, Year in review and Cleanup every night so those pages open instantly (see below).
 - **Automatic updates** – 2 minutes after Emby starts and then every 6 hours it checks the latest GitHub release of this repo. A newer version is installed only if its signature is valid (see below). Emby then shows "restart required"; with *Restart Emby automatically* on, Cove Helper restarts Emby as soon as nobody is playing anything.
 - **Info for apps** – `GET /CoveHelper/Info` (any signed-in user) tells Cove the version and capabilities:
   ```json
@@ -104,6 +105,7 @@ Settings are read/written with Emby's own `GET` / `POST /Plugins/4918235a-c0e2-4
 | `FillMarkers` | bool | `true` |
 | `FillCreditsFromSeason` | bool | `true` |
 | `PlaybackInsight` | bool | `true` |
+| `LibraryStats` | bool | `true` (SettingsSchema 5) |
 
 ## Marker Filler (0.3.0-beta.7)
 
@@ -143,6 +145,21 @@ Server-side facts Emby's `POST /Items/{id}/PlaybackInfo` doesn't give, so an app
 - **Source**: `Bitrate` of the media source (bits/s), `Hdr` null for SDR. Subtitles: `NeedsBurnIn` = picture subtitle (PGS, VobSub, DVB), `ExtractionNeeded` = embedded text track (the server extracts it on first use).
 - **Advice** codes: `noTranscodePermission`, `remoteBitrateLimit` (remote and source above the limit), `serverBusy`, `imageSubtitleBurnIn`, `textSubtitleClientDraw`, `hdrNoToneMapping`. Texts are English, for logs/info panels; apps should switch on `Code`.
 - Setting `PlaybackInsight` (default on). Info: capability `playbackInsight` while on, block `PlaybackInsight {Enabled, Requests}`; Status: `PlaybackInsight {Enabled, Requests, LastRequestUtc, ActiveTranscodes, HardwareAcceleration, Error}`. SettingsSchema 4.
+
+## Library Stats (0.3.0-beta.9)
+
+Cove's Activity → **Insights**, **Year in review** and **Cleanup** used to load everything on the Mac (one Playback Reporting request per user per active day, genre look-ups, one paged items call per user). Cove Helper now computes the same numbers on the server – same definitions, ported line by line into `LibraryStatsLogic.cs` (tested in `tests/StatsTest`) – and serves them instantly.
+
+- Task **Cove Helper: library statistics** (Scheduled Tasks): daily 03:00, 30 min after the last added/removed movie, series or episode, on demand (`POST /CoveHelper/Stats/Refresh` or *Compute now*). Runs on a below-normal-priority thread; result kept in `librarystats.json` in the plugin's data folder (survives restarts).
+- Plays: read **read-only** from Playback Reporting's `playback_reporting.db` (the rows its `PlayActivity`/`GetItems` endpoints return: type filter, *Ignore smaller than*, hidden users, the plugin's day boundaries), plays under 60 s dropped – as Cove does. Without Playback Reporting: `PlaybackReportingAvailable:false`, Insights empty, Year in review in the limited form (played items).
+- Endpoints (all return `ComputedUtc` and `Stale`; `Ready:false` until the first run finished – Cove then keeps loading the old way):
+  - `GET /CoveHelper/Stats/Insights?Range=month|year|all` (admins) – server-wide, all three ranges when `Range` is omitted.
+  - `GET /CoveHelper/Stats/YearInReview?UserId=&Year=` (any user for themselves; admins for anyone). Admins with Playback Reporting get the plays; everyone else the limited version (Cove's rule).
+  - `GET /CoveHelper/Stats/Cleanup?LibraryId=&Type=Movie|Series` (admins) – every movie and series in the caller's movie/TV/mixed/home-video libraries with every enabled user's watch state.
+  - `POST /CoveHelper/Stats/Refresh` (admins).
+- Full JSON contract: [`docs/stats-contract.md`](docs/stats-contract.md).
+- Setting `LibraryStats` (default on). Info: capability `libraryStats` while on, block `LibraryStats {Enabled, ComputedUtc}`; Status: `LibraryStats {Enabled, Running, ComputedUtc, DurationSeconds, Items, PlaybackReportingAvailable, Error}`. SettingsSchema 5.
+- Log: `CoveHelper: Library Stats done in N s: … plays …, … titles, … users`.
 
 ## Remove
 

@@ -40,6 +40,7 @@ namespace CoveHelper
         public NewItemsStatusDto NewItems { get; set; }
         public MarkersStatusDto Markers { get; set; }
         public PlaybackInsightStatusDto PlaybackInsight { get; set; }
+        public LibraryStatsStatusDto LibraryStats { get; set; }
         public UpdateStatusDto Update { get; set; }
     }
 
@@ -125,6 +126,7 @@ namespace CoveHelper
         public NewItemsInfoDto NewItems { get; set; }
         public MarkersInfoDto Markers { get; set; }
         public PlaybackInsightInfoDto PlaybackInsight { get; set; }
+        public LibraryStatsInfoDto LibraryStats { get; set; }
     }
 
     [Route("/CoveHelper/Playback/Insight", "GET", Summary = "Server-side playback facts for one item (load, hardware, limits, subtitle costs) before playback")]
@@ -138,6 +140,38 @@ namespace CoveHelper
         [ApiMember(Name = "SubtitleStreamIndex", Description = "Optional: only judge this subtitle track", IsRequired = false, DataType = "int", ParameterType = "query", Verb = "GET")]
         public int? SubtitleStreamIndex { get; set; }
     }
+
+    [Route("/CoveHelper/Stats/Insights", "GET", Summary = "Cove Activity → Insights, pre-computed (server-wide, admins only)")]
+    [Authenticated(Roles = "Admin")]
+    public class GetCoveHelperStatsInsights : IReturn<StatsInsightsResponse>
+    {
+        [ApiMember(Name = "Range", Description = "month | year | all (default: all three)", IsRequired = false, DataType = "string", ParameterType = "query", Verb = "GET")]
+        public string Range { get; set; }
+    }
+
+    [Route("/CoveHelper/Stats/YearInReview", "GET", Summary = "Cove Activity → Year in review for one user and year, pre-computed")]
+    [Authenticated]
+    public class GetCoveHelperStatsYear : IReturn<StatsYearResponse>
+    {
+        [ApiMember(Name = "UserId", Description = "Default: the caller. Other users: admins only", IsRequired = false, DataType = "string", ParameterType = "query", Verb = "GET")]
+        public string UserId { get; set; }
+        [ApiMember(Name = "Year", Description = "Default: the current year", IsRequired = false, DataType = "int", ParameterType = "query", Verb = "GET")]
+        public int? Year { get; set; }
+    }
+
+    [Route("/CoveHelper/Stats/Cleanup", "GET", Summary = "Cove Activity → Cleanup list, pre-computed (admins only)")]
+    [Authenticated(Roles = "Admin")]
+    public class GetCoveHelperStatsCleanup : IReturn<StatsCleanupResponse>
+    {
+        [ApiMember(Name = "LibraryId", IsRequired = false, DataType = "string", ParameterType = "query", Verb = "GET")]
+        public string LibraryId { get; set; }
+        [ApiMember(Name = "Type", Description = "Movie | Series", IsRequired = false, DataType = "string", ParameterType = "query", Verb = "GET")]
+        public string Type { get; set; }
+    }
+
+    [Route("/CoveHelper/Stats/Refresh", "POST", Summary = "Run 'Cove Helper: library statistics' now")]
+    [Authenticated(Roles = "Admin")]
+    public class PostCoveHelperStatsRefresh : IReturn<LibraryStatsStatusDto> { }
 
     [Route("/CoveHelper/Info", "GET", Summary = "Cove Helper info for apps")]
     [Authenticated]
@@ -163,7 +197,7 @@ namespace CoveHelper
 
     public class CoveHelperService : IService, IRequiresRequest
     {
-        public const int SettingsSchemaVersion = 4;
+        public const int SettingsSchemaVersion = 5;
         private readonly IAuthorizationContext _authContext;
 
         public CoveHelperService(IAuthorizationContext authContext) { _authContext = authContext; }
@@ -192,6 +226,8 @@ namespace CoveHelper
             if (mk.Enabled) caps.Add("markers");
             var pi = CoveHelper.PlaybackInsight.Info();
             if (pi.Enabled) caps.Add("playbackInsight");
+            var ls = CoveHelper.LibraryStats.Info();
+            if (ls.Enabled) caps.Add("libraryStats");
             return new InfoDto
             {
                 Name = Plugin.PluginName,
@@ -213,7 +249,8 @@ namespace CoveHelper
                 SubtitleWatcher = new SubtitleWatcherInfoDto { Enabled = sw.Enabled, Running = sw.Running, Folders = sw.Folders, Scans = sw.Scans },
                 NewItems = new NewItemsInfoDto { Enabled = ni.Enabled, DelaySeconds = ni.DelaySeconds, Sent = ni.Sent },
                 Markers = new MarkersInfoDto { Enabled = mk.Enabled, FillCreditsFromSeason = mk.FillCreditsFromSeason, IntrosFilled = mk.IntrosFilled, CreditsFilled = mk.CreditsFilled, LastRunUtc = mk.LastRunUtc },
-                PlaybackInsight = pi
+                PlaybackInsight = pi,
+                LibraryStats = ls
             };
         }
 
@@ -227,6 +264,7 @@ namespace CoveHelper
             NewItems = NewItemsWatcher.Snapshot(),
             Markers = MarkerFiller.Snapshot(),
             PlaybackInsight = CoveHelper.PlaybackInsight.Snapshot(),
+            LibraryStats = CoveHelper.LibraryStats.Snapshot(),
             Update = UpdateManager.Snapshot()
         };
 
@@ -259,6 +297,35 @@ namespace CoveHelper
                 throw new MediaBrowser.Common.Extensions.ResourceNotFoundException(e.Message);
             }
         }
+
+        private MediaBrowser.Controller.Entities.User Caller()
+        {
+            try { return _authContext.GetAuthorizationInfo(Request)?.User; } catch { return null; }
+        }
+
+        private static object Stats(Func<object> f)
+        {
+            try { return f(); }
+            catch (StatsException e)
+            {
+                if (e.Status == 400) throw new ArgumentException(e.Message);
+                if (e.Status == 401 || e.Status == 403) throw new System.Security.SecurityException(e.Message);
+                throw new MediaBrowser.Common.Extensions.ResourceNotFoundException(e.Message);
+            }
+        }
+
+        public object Get(GetCoveHelperStatsInsights request) => Stats(() => CoveHelper.LibraryStats.Insights(request.Range));
+
+        public object Get(GetCoveHelperStatsYear request) => Stats(() => CoveHelper.LibraryStats.YearInReview(Caller(), request.UserId, request.Year));
+
+        public object Get(GetCoveHelperStatsCleanup request) => Stats(() => CoveHelper.LibraryStats.Cleanup(Caller(), request.LibraryId, request.Type));
+
+        public object Post(PostCoveHelperStatsRefresh request) => Stats(() =>
+        {
+            if (!Plugin.Instance.Configuration.LibraryStats) throw new StatsException(404, "Library Stats is off (setting LibraryStats)");
+            CoveHelper.LibraryStats.QueueNow();
+            return CoveHelper.LibraryStats.Snapshot();
+        });
 
         public object Post(PostCoveHelperMarkersUndo request) => MarkerFiller.Undo();
 
