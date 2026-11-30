@@ -10,6 +10,7 @@ Formerly **Pause Keeper** (v0.1–v0.2). All Pause Keeper features are included 
 - **Resume Keeper** – when you stop a movie or episode before the library's *min resume percentage* (Library → Advanced, default 5 %), Emby saves position 0 and the item never shows in Continue Watching. Cove Helper writes the stopped position back (only if ≥ *Minimum position*, default 60 s, below 90 % of the runtime, and Emby did not mark it played), so it resumes on every device. Played status is never changed. Log: `CoveHelper: kept resume point …`.
 - **Subtitle Watcher** – watches the folders of all video libraries. When a subtitle file (`.srt .ass .ssa .vtt .sub .idx .sup .smi`) is created or renamed next to a video (or in a subfolder of it, e.g. `Subs/`), the video is scanned 10 s later – the same as the item's *Scan for new and updated files* (metadata and images are not replaced), so the subtitle appears without a library scan. Log: `CoveHelper: new subtitle <file>, refreshing <item>`. If the folder watcher can't start (e.g. inotify limit in Docker: `fs.inotify.max_user_watches`), the settings page shows *Subtitle watcher: not available (…)* and everything else keeps working; library folders are re-read every 30 minutes.
 - **New Items** – when a movie, an episode or a new series is added to any library, apps signed in to Emby (Cove) are told right away over Emby's WebSocket (message `CoveHelperItemsAdded`). Cove Helper waits until the item has settled (no change for *Settle time*, default 60 s, and real metadata instead of the file name – at most 10 extra minutes), merges the same media found in several libraries within 6 h into ONE event (movies: same Imdb/Tmdb/Tvdb id; episodes: same series id + season + episode; otherwise same name + year + type), groups everything settled within 10 s into one message, and sends each user only the items they can see. Trailers/extras, virtual (missing) items and folders other than series are ignored. The last 200 events are kept in `newitems.json` in the plugin's data folder (survive a restart) for `GET /CoveHelper/Added`. Log: `CoveHelper: New Items sent N item(s) (…)`.
+- **Playback Insight** – `GET /CoveHelper/Playback/Insight`: server load, hardware transcoding, tone mapping, user limits and subtitle costs for one item before playback (see below).
 - **Automatic updates** – 2 minutes after Emby starts and then every 6 hours it checks the latest GitHub release of this repo. A newer version is installed only if its signature is valid (see below). Emby then shows "restart required"; with *Restart Emby automatically* on, Cove Helper restarts Emby as soon as nobody is playing anything.
 - **Info for apps** – `GET /CoveHelper/Info` (any signed-in user) tells Cove the version and capabilities:
   ```json
@@ -100,6 +101,9 @@ Settings are read/written with Emby's own `GET` / `POST /Plugins/4918235a-c0e2-4
 | `AutoUpdate` | bool | `true` |
 | `AutoRestart` | bool | `true` |
 | `BetaUpdates` | bool | `false` |
+| `FillMarkers` | bool | `true` |
+| `FillCreditsFromSeason` | bool | `true` |
+| `PlaybackInsight` | bool | `true` |
 
 ## Marker Filler (0.3.0-beta.7)
 
@@ -112,6 +116,33 @@ Adds **missing** intro / credits markers to Emby's own chapter store (`IItemRepo
 - `POST /CoveHelper/Markers/Run` (admin) queues the task; `GET /CoveHelper/Markers/{itemId}` (admin) → `{ItemId, IntroStart, IntroEnd, CreditsStart (seconds), IntroSource, CreditsSource}` (`emby` | `chapterName` | `season`).
 - Info: capability `markers` while on, block `Markers {Enabled, FillCreditsFromSeason, IntrosFilled, CreditsFilled, LastRunUtc}`; Status: `Markers {Enabled, FillCreditsFromSeason, Running, Busy, IntrosFilled, CreditsFilled, LastRunUtc, LastRunItems, LastRunIntros, LastRunCredits, Error}`. SettingsSchema is now 3.
 - Note: Emby's metadata refresh and its "Detect Episode Intros" task rewrite an item's chapter list and can drop plugin-added markers; the next run adds them again.
+
+## Playback Insight (0.3.0-beta.8)
+
+Server-side facts Emby's `POST /Items/{id}/PlaybackInfo` doesn't give, so an app can choose a play method/quality **before** playback and explain a transcode. Read from stored media info only (no ffprobe, no transcode test); cheap enough to call on every play.
+
+`GET /CoveHelper/Playback/Insight?ItemId=<id>&MediaSourceId=<id>[&SubtitleStreamIndex=<n>]` (any signed-in user; 404 for items the user can't see or when the setting is off). `SubtitleStreamIndex` (optional) limits the subtitle advice to that track.
+
+```json
+{"Server":{"ActiveTranscodes":2,"ActiveStreams":3,"HardwareAcceleration":"None","HardwareDecodeCodecs":[],"HardwareEncode":false,
+           "ToneMapping":false,"Busy":true,"BusyReason":"2 transcodes running without hardware encoding"},
+ "User":{"CanTranscode":true,"CanRemux":true,"RemoteBitrateLimit":8000000,"IsRemote":true},
+ "Source":{"Container":"mkv","Bitrate":24500000,
+   "Video":{"Codec":"hevc","Profile":"Main 10","Level":153,"BitDepth":10,"Width":3840,"Height":2160,"Hdr":"HDR 10","DolbyVision":false},
+   "Audio":[{"Index":1,"Codec":"truehd","Channels":8,"Language":"eng","IsDefault":true}],
+   "Subtitles":[{"Index":2,"Codec":"PGSSUB","Language":"eng","IsExternal":false,"IsTextBased":false,"NeedsBurnIn":true,"ExtractionNeeded":false},
+                {"Index":3,"Codec":"subrip","Language":"ger","Title":"Forced","IsExternal":true,"IsTextBased":true,"NeedsBurnIn":false,"ExtractionNeeded":false}]},
+ "Advice":[{"Code":"remoteBitrateLimit","Text":"…"},{"Code":"serverBusy","Text":"…"},{"Code":"imageSubtitleBurnIn","Text":"…"},
+           {"Code":"textSubtitleClientDraw","Text":"…"},{"Code":"hdrNoToneMapping","Text":"…"}]}
+```
+
+- **ActiveStreams**: sessions with something playing. **ActiveTranscodes**: of those, sessions whose `TranscodingInfo` re-encodes video or audio (a remux with both copied doesn't count).
+- **Busy** = `ActiveTranscodes ≥ 2` and no hardware encoder, or `ActiveTranscodes ≥ 4` with one. `BusyReason` says which.
+- **HardwareAcceleration**: framework of the enabled hardware video codecs (`VAAPI`, `QSV`, `NVENC`, `AMF`, `VideoToolbox`, `V4L2`, `MediaCodec`, `D3D11`, …), `None` when hardware acceleration is off/unavailable (incl. no Premiere), `null` if unknown. Read from Emby's internal codec manager by reflection (not in the plugin SDK), cached 5 min. `HardwareDecodeCodecs`: video formats with an enabled hardware decoder (`h264`, `hevc`, …). `HardwareEncode`: an enabled hardware encoder exists and *Enable hardware encoding* is on. `ToneMapping`: software tone mapping on, or hardware tone mapping on with a hardware encoder.
+- **User**: `CanTranscode` = policy *Allow video playback that requires conversion*, `CanRemux` = *Allow video playback that requires conversion without re-encoding*, `RemoteBitrateLimit` = user limit, else the server's *Internet streaming bitrate limit* (bits/s, null = none), `IsRemote` = request not from the local network (same test Emby uses for the limit).
+- **Source**: `Bitrate` of the media source (bits/s), `Hdr` null for SDR. Subtitles: `NeedsBurnIn` = picture subtitle (PGS, VobSub, DVB), `ExtractionNeeded` = embedded text track (the server extracts it on first use).
+- **Advice** codes: `noTranscodePermission`, `remoteBitrateLimit` (remote and source above the limit), `serverBusy`, `imageSubtitleBurnIn`, `textSubtitleClientDraw`, `hdrNoToneMapping`. Texts are English, for logs/info panels; apps should switch on `Code`.
+- Setting `PlaybackInsight` (default on). Info: capability `playbackInsight` while on, block `PlaybackInsight {Enabled, Requests}`; Status: `PlaybackInsight {Enabled, Requests, LastRequestUtc, ActiveTranscodes, HardwareAcceleration, Error}`. SettingsSchema 4.
 
 ## Remove
 

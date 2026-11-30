@@ -39,6 +39,7 @@ namespace CoveHelper
         public SubtitleWatcherStatusDto SubtitleWatcher { get; set; }
         public NewItemsStatusDto NewItems { get; set; }
         public MarkersStatusDto Markers { get; set; }
+        public PlaybackInsightStatusDto PlaybackInsight { get; set; }
         public UpdateStatusDto Update { get; set; }
     }
 
@@ -123,6 +124,19 @@ namespace CoveHelper
         public SubtitleWatcherInfoDto SubtitleWatcher { get; set; }
         public NewItemsInfoDto NewItems { get; set; }
         public MarkersInfoDto Markers { get; set; }
+        public PlaybackInsightInfoDto PlaybackInsight { get; set; }
+    }
+
+    [Route("/CoveHelper/Playback/Insight", "GET", Summary = "Server-side playback facts for one item (load, hardware, limits, subtitle costs) before playback")]
+    [Authenticated]
+    public class GetCoveHelperPlaybackInsight : IReturn<PlaybackInsightDto>
+    {
+        [ApiMember(Name = "ItemId", IsRequired = true, DataType = "string", ParameterType = "query", Verb = "GET")]
+        public string ItemId { get; set; }
+        [ApiMember(Name = "MediaSourceId", IsRequired = false, DataType = "string", ParameterType = "query", Verb = "GET")]
+        public string MediaSourceId { get; set; }
+        [ApiMember(Name = "SubtitleStreamIndex", Description = "Optional: only judge this subtitle track", IsRequired = false, DataType = "int", ParameterType = "query", Verb = "GET")]
+        public int? SubtitleStreamIndex { get; set; }
     }
 
     [Route("/CoveHelper/Info", "GET", Summary = "Cove Helper info for apps")]
@@ -149,7 +163,7 @@ namespace CoveHelper
 
     public class CoveHelperService : IService, IRequiresRequest
     {
-        public const int SettingsSchemaVersion = 3;
+        public const int SettingsSchemaVersion = 4;
         private readonly IAuthorizationContext _authContext;
 
         public CoveHelperService(IAuthorizationContext authContext) { _authContext = authContext; }
@@ -176,6 +190,8 @@ namespace CoveHelper
             if (ni.Enabled) caps.Add("newItems");
             var mk = MarkerFiller.Snapshot();
             if (mk.Enabled) caps.Add("markers");
+            var pi = CoveHelper.PlaybackInsight.Info();
+            if (pi.Enabled) caps.Add("playbackInsight");
             return new InfoDto
             {
                 Name = Plugin.PluginName,
@@ -196,7 +212,8 @@ namespace CoveHelper
                 ResumeKeeper = new ResumeKeeperInfoDto { Enabled = rk.Enabled, MinResumeSeconds = rk.MinResumeSeconds, ResumePointsKept = rk.ResumePointsKept },
                 SubtitleWatcher = new SubtitleWatcherInfoDto { Enabled = sw.Enabled, Running = sw.Running, Folders = sw.Folders, Scans = sw.Scans },
                 NewItems = new NewItemsInfoDto { Enabled = ni.Enabled, DelaySeconds = ni.DelaySeconds, Sent = ni.Sent },
-                Markers = new MarkersInfoDto { Enabled = mk.Enabled, FillCreditsFromSeason = mk.FillCreditsFromSeason, IntrosFilled = mk.IntrosFilled, CreditsFilled = mk.CreditsFilled, LastRunUtc = mk.LastRunUtc }
+                Markers = new MarkersInfoDto { Enabled = mk.Enabled, FillCreditsFromSeason = mk.FillCreditsFromSeason, IntrosFilled = mk.IntrosFilled, CreditsFilled = mk.CreditsFilled, LastRunUtc = mk.LastRunUtc },
+                PlaybackInsight = pi
             };
         }
 
@@ -209,6 +226,7 @@ namespace CoveHelper
             SubtitleWatcher = CoveHelper.SubtitleWatcher.Snapshot(),
             NewItems = NewItemsWatcher.Snapshot(),
             Markers = MarkerFiller.Snapshot(),
+            PlaybackInsight = CoveHelper.PlaybackInsight.Snapshot(),
             Update = UpdateManager.Snapshot()
         };
 
@@ -224,6 +242,22 @@ namespace CoveHelper
                 Items = NewItemsWatcher.Added(user, since, request.Limit ?? 50),
                 Now = NewItemsWatcher.Iso(DateTimeOffset.UtcNow)
             };
+        }
+
+        public object Get(GetCoveHelperPlaybackInsight request)
+        {
+            MediaBrowser.Controller.Entities.User user = null;
+            try { user = _authContext.GetAuthorizationInfo(Request)?.User; } catch { }
+            try
+            {
+                return CoveHelper.PlaybackInsight.Build(user, Request, request.ItemId, request.MediaSourceId, request.SubtitleStreamIndex);
+            }
+            catch (CoveHelper.PlaybackInsight.InsightException e)
+            {
+                if (e.Status == 400) throw new ArgumentException(e.Message);
+                if (e.Status == 401) throw new System.Security.SecurityException(e.Message);
+                throw new MediaBrowser.Common.Extensions.ResourceNotFoundException(e.Message);
+            }
         }
 
         public object Post(PostCoveHelperMarkersUndo request) => MarkerFiller.Undo();

@@ -97,6 +97,13 @@
           <label><input is="emby-checkbox" type="checkbox" id="mkSeason" /><span>Guess episode credits from the season</span></label>
           <div class="fieldDescription checkboxFieldDescription">Only when at least 3 other episodes of the season have a credits marker and this episode's length is within 10 % of theirs.</div>
         </div>
+        <h2 style="margin-top:2em;">Playback Insight</h2>
+        <p>Before playback, apps can ask the server what Emby's PlaybackInfo doesn't tell them: how many transcodes are running, hardware encoding/decoding, tone mapping, the user's transcode permission and remote bitrate limit, and which subtitles would force a burn-in. Read from stored media info only (no file probing).</p>
+        <div class="paperList" style="padding:1em;margin:1em 0;"><div id="piStatusLine">Loading…</div></div>
+        <div class="checkboxContainer checkboxContainer-withDescription">
+          <label><input is="emby-checkbox" type="checkbox" id="piEnabled" /><span>Answer playback insight requests</span></label>
+          <div class="fieldDescription checkboxFieldDescription">The server counts as busy with 2 or more transcodes and no hardware encoder, or 4 or more with one.</div>
+        </div>
         <div>
           <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
         </div>

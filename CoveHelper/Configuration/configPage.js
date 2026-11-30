@@ -49,6 +49,11 @@ define(['loading'], function (loading) {
                     + ' · ' + esc(mk.IntrosFilled || 0) + ' intro(s) and ' + esc(mk.CreditsFilled || 0) + ' credits marker(s) added'
                     + ' · last run ' + esc(dateTime(mk.LastRunUtc)) + (mk.LastRunUtc ? ' (' + esc(mk.LastRunItems || 0) + ' checked, +' + esc(mk.LastRunIntros || 0) + ' intro, +' + esc(mk.LastRunCredits || 0) + ' credits)' : '')
                     + (mk.Error ? '<br/><span style="color:#e53935;">' + esc(mk.Error) + '</span>' : '');
+                var pi = all.PlaybackInsight || {};
+                view.querySelector('#piStatusLine').innerHTML = (!pi.Enabled ? '<span style="color:#fb8c00;">&#9679;</span> <b>Off</b>' : '<span style="color:#43a047;">&#9679;</span> <b>On</b>')
+                    + ' · ' + esc(pi.Requests || 0) + ' request(s)' + (pi.LastRequestUtc ? ' · last ' + esc(dateTime(pi.LastRequestUtc)) : '')
+                    + ' · ' + esc(pi.ActiveTranscodes || 0) + ' transcode(s) now · hardware: ' + esc(pi.HardwareAcceleration || 'unknown')
+                    + (pi.Error ? '<br/><span style="color:#e53935;">' + esc(pi.Error) + '</span>' : '');
                 var s = all.PauseKeeper || {};
                 var line = view.querySelector('#pkStatusLine');
                 if (!s.Running) {
@@ -116,6 +121,7 @@ define(['loading'], function (loading) {
                 view.querySelector('#niDelay').value = (c.NotifyDelaySeconds == null ? 60 : c.NotifyDelaySeconds);
                 view.querySelector('#mkEnabled').checked = c.FillMarkers !== false;
                 view.querySelector('#mkSeason').checked = c.FillCreditsFromSeason !== false;
+                view.querySelector('#piEnabled').checked = c.PlaybackInsight !== false;
                 loading.hide();
             });
         });
@@ -143,6 +149,7 @@ define(['loading'], function (loading) {
                 c.NotifyDelaySeconds = isNaN(nd) || nd < 5 ? 60 : Math.min(nd, 3600);
                 c.FillMarkers = view.querySelector('#mkEnabled').checked;
                 c.FillCreditsFromSeason = view.querySelector('#mkSeason').checked;
+                c.PlaybackInsight = view.querySelector('#piEnabled').checked;
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);
                 });

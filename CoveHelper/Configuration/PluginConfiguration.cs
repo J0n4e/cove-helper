@@ -36,6 +36,10 @@ namespace CoveHelper.Configuration
         /// <summary>Episodes without credits: use the median credits lead of ≥ 3 season siblings of similar runtime.</summary>
         public bool FillCreditsFromSeason { get; set; } = true;
 
+        // ---- Playback Insight ----
+        /// <summary>Answer GET /CoveHelper/Playback/Insight (server load, hardware codecs, limits, subtitle costs).</summary>
+        public bool PlaybackInsight { get; set; } = true;
+
         // ---- Updates ----
         /// <summary>Check GitHub releases and install signed updates automatically.</summary>
         public bool AutoUpdate { get; set; } = true;
