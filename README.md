@@ -107,6 +107,13 @@ Settings are read/written with Emby's own `GET` / `POST /Plugins/4918235a-c0e2-4
 | `FillCreditsFromSeason` | bool | `true` |
 | `PlaybackInsight` | bool | `true` |
 | `LibraryStats` | bool | `true` (SettingsSchema 5) |
+| `SwitchNoticeEnabled` | bool | `false` (SettingsSchema 7) |
+| `SwitchDeadline` | string `yyyy-MM-dd` (server-local) | `""` (nothing sent) |
+| `SwitchStartHeader` / `SwitchStartText` | string | see below |
+| `SwitchEndHeader` / `SwitchEndText` | string | see below |
+| `SwitchOnStart` / `SwitchOnEnd` | bool | `true` / `true` |
+| `SwitchTimeoutSeconds` | int 5–120 | `15` |
+| `SwitchExcludedUserIds` | string[] (Emby user Ids) | `[]` |
 
 ## Marker Filler (0.3.0-beta.7)
 
@@ -169,6 +176,15 @@ Cove's Activity → **Insights**, **Year in review** and **Cleanup** used to loa
 - Emby 4.10.2's `/Users/{id}/Items/Resume` filters only `playbackPositionTicks > 0` (IsPlayed is not set), so such titles appear in Continue Watching.
 - Off: skip reason `already watched (rewatch keeping off)`. Log line for a kept rewatch ends with `(rewatch)`.
 - Info/Status `ResumeKeeper` block gains `KeepResumeForPlayed`. SettingsSchema 6.
+
+## Server switch notice (0.3.0-beta.12)
+For moving users off this Emby server (e.g. to Jellyfin). Off by default; first section of the settings page.
+- When a user starts something (after ~3 s) and/or finishes something (plays ≥ 60 s), Emby shows an on-screen message (`ISessionManager.SendMessageCommand(null, sessionId, MessageCommand{Header, Text, TimeoutMs})` → GeneralCommand `DisplayMessage`, sent as the server) announcing the switch-off date.
+- Never to admins or excluded users; only to sessions whose `SupportedCommands` contain `DisplayMessage` (Emby web, Emby for Android / Google TV, …); at most once per user, message type and server-local day (kept in `<plugin data>/serverswitch.json`, survives restarts); nothing without a deadline; stops by itself after the deadline day.
+- Placeholders: `{date}` → `15 January 2027`, `{days}` → `23`, `{daysText}` → `23 days` / `1 day`. Defaults: start "Important: server change" / "This Emby server will be switched off on {date}. Your new account is ready on Jellyfin, with your history included. Please message the Admin to switch. 🙂"; end "Reminder" / "Only {daysText} left until Emby is switched off ({date}). Message the Admin to get your Jellyfin account."
+- `POST /CoveHelper/SwitchNotice/Test` (admin) sends the rendered start message (saved settings) to the caller's own active sessions → `{Sent, Sessions[], Reason?}`.
+- Info: capability `serverSwitch` while on, block `ServerSwitch {Enabled, Deadline}`. Status: `ServerSwitch {Enabled, Running, Deadline, DeadlineText, DaysLeft, Inactive, SentToday, SentTotal, UsersStillOnEmby, LastSentUtc, LastSentTo, LastSkippedUtc, LastSkippedReason, Error}`. SettingsSchema 7.
+- Log: `CoveHelper: Server switch notice (start|end) sent to <user> on <client>` / `… skipped <user>: <reason>`.
 
 ## Remove
 

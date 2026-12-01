@@ -19,6 +19,32 @@ define(['loading'], function (loading) {
                 + ' · channel: ' + (u.BetaUpdates ? 'beta' : 'official') + ' · last check ' + dateTime(u.LastCheckUtc)
                 + (u.RestartPending ? ' · Emby restart required' + (u.AutoRestart && u.CanSelfRestart ? ' (automatic when nobody is playing)' : '') : '');
         }
+        function renderSwitch(ss) {
+            ss = ss || {};
+            var el = view.querySelector('#ssStatusLine');
+            var dot = function (c) { return '<span style="color:' + c + ';">&#9679;</span> '; };
+            var counts = ' · sent today ' + esc(ss.SentToday || 0) + ' · ' + esc(ss.SentTotal || 0) + ' in total · ' + esc(ss.UsersStillOnEmby || 0) + ' user(s) still on Emby'
+                + (ss.LastSentUtc ? '<br/>Last: ' + esc(ss.LastSentTo || '?') + ' (' + esc(dateTime(ss.LastSentUtc)) + ')' : '')
+                + (ss.LastSkippedReason ? '<br/>Last skipped: ' + esc(ss.LastSkippedReason) + (ss.LastSkippedUtc ? ' (' + esc(dateTime(ss.LastSkippedUtc)) + ')' : '') : '')
+                + (ss.Error ? '<br/><span style="color:#e53935;">' + esc(ss.Error) + '</span>' : '');
+            if (!ss.Running && ss.Enabled) el.innerHTML = dot('#e53935') + '<b>Not running</b> — restart the server.';
+            else if (!ss.Enabled) el.innerHTML = dot('#9e9e9e') + '<b>Off</b>';
+            else if (!ss.Deadline) el.innerHTML = dot('#fb8c00') + '<b>On · Set a deadline</b> (nothing is sent without one)' + counts;
+            else if (ss.Inactive === 'deadline passed') el.innerHTML = dot('#9e9e9e') + '<b>Finished</b> · deadline ' + esc(ss.DeadlineText) + ' has passed' + counts;
+            else el.innerHTML = dot('#43a047') + '<b>On</b> · deadline ' + esc(ss.DeadlineText) + ' (' + esc(ss.DaysLeft === 1 ? '1 day' : (ss.DaysLeft + ' days')) + ')' + counts;
+        }
+        function loadUsers(excluded) {
+            var set = {};
+            (excluded || []).forEach(function (id) { set[String(id).replace(/-/g, '').toLowerCase()] = true; });
+            ApiClient.getUsers().then(function (users) {
+                var list = (users || []).filter(function (u) { return !(u.Policy && u.Policy.IsAdministrator); });
+                view.querySelector('#ssUsers').innerHTML = list.length ? list.map(function (u) {
+                    var on = set[String(u.Id).replace(/-/g, '').toLowerCase()];
+                    return '<label style="display:block;margin:.3em 0;"><input type="checkbox" class="ssUser" data-id="' + esc(u.Id) + '"' + (on ? ' checked' : '') + ' /> ' + esc(u.Name)
+                        + (u.Policy && u.Policy.IsDisabled ? ' (disabled)' : '') + '</label>';
+                }).join('') : 'No non-admin users.';
+            }, function () { view.querySelector('#ssUsers').textContent = 'Could not load users.'; });
+        }
         function refreshStatus() {
             ApiClient.getJSON(ApiClient.getUrl('CoveHelper/Status')).then(function (all) {
                 renderUpdate(all.Update);
@@ -55,6 +81,7 @@ define(['loading'], function (loading) {
                     + ' · ' + esc(pi.Requests || 0) + ' request(s)' + (pi.LastRequestUtc ? ' · last ' + esc(dateTime(pi.LastRequestUtc)) : '')
                     + ' · ' + esc(pi.ActiveTranscodes || 0) + ' transcode(s) now · hardware: ' + esc(pi.HardwareAcceleration || 'unknown')
                     + (pi.Error ? '<br/><span style="color:#e53935;">' + esc(pi.Error) + '</span>' : '');
+                renderSwitch(all.ServerSwitch);
                 var ls = all.LibraryStats || {};
                 view.querySelector('#lsStatusLine').innerHTML = (!ls.Enabled ? '<span style="color:#fb8c00;">&#9679;</span> <b>Off</b>'
                         : '<span style="color:#43a047;">&#9679;</span> <b>' + (ls.Running ? 'Computing now…' : 'On') + '</b>')
@@ -90,6 +117,17 @@ define(['loading'], function (loading) {
             ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('CoveHelper/Update/Check'), dataType: 'json' }).then(renderUpdate, function () {
                 view.querySelector('#chUpdateLine').textContent = 'Check failed — see the Emby log (CoveHelper:).';
             });
+        });
+
+        view.querySelector('#ssTest').addEventListener('click', function () {
+            var out = view.querySelector('#ssTestResult');
+            out.textContent = 'Sending…';
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('CoveHelper/SwitchNotice/Test'), dataType: 'json' }).then(function (r) {
+                r = r || {};
+                out.textContent = (r.Sent ? 'Sent to ' + r.Sent + ' session(s): ' + (r.Sessions || []).join(', ') + '.' : 'Not sent.')
+                    + (r.Reason ? ' ' + r.Reason : '') + ' (Uses the saved settings — save first after changes.)';
+                refreshStatus();
+            }, function () { out.textContent = 'Test failed — see the Emby log (CoveHelper:).'; });
         });
 
         view.querySelector('#mkRun').addEventListener('click', function () {
@@ -134,6 +172,16 @@ define(['loading'], function (loading) {
                 view.querySelector('#mkSeason').checked = c.FillCreditsFromSeason !== false;
                 view.querySelector('#piEnabled').checked = c.PlaybackInsight !== false;
                 view.querySelector('#lsEnabled').checked = c.LibraryStats !== false;
+                view.querySelector('#ssEnabled').checked = !!c.SwitchNoticeEnabled;
+                view.querySelector('#ssDeadline').value = c.SwitchDeadline || '';
+                view.querySelector('#ssOnStart').checked = c.SwitchOnStart !== false;
+                view.querySelector('#ssOnEnd').checked = c.SwitchOnEnd !== false;
+                view.querySelector('#ssTimeout').value = (c.SwitchTimeoutSeconds == null ? 15 : c.SwitchTimeoutSeconds);
+                view.querySelector('#ssStartHeader').value = c.SwitchStartHeader == null ? 'Important: server change' : c.SwitchStartHeader;
+                view.querySelector('#ssStartText').value = c.SwitchStartText || 'This Emby server will be switched off on {date}. Your new account is ready on Jellyfin, with your history included. Please message the Admin to switch. 🙂';
+                view.querySelector('#ssEndHeader').value = c.SwitchEndHeader == null ? 'Reminder' : c.SwitchEndHeader;
+                view.querySelector('#ssEndText').value = c.SwitchEndText || 'Only {daysText} left until Emby is switched off ({date}). Message the Admin to get your Jellyfin account.';
+                loadUsers(c.SwitchExcludedUserIds);
                 loading.hide();
             });
         });
@@ -164,6 +212,18 @@ define(['loading'], function (loading) {
                 c.FillCreditsFromSeason = view.querySelector('#mkSeason').checked;
                 c.PlaybackInsight = view.querySelector('#piEnabled').checked;
                 c.LibraryStats = view.querySelector('#lsEnabled').checked;
+                c.SwitchNoticeEnabled = view.querySelector('#ssEnabled').checked;
+                c.SwitchDeadline = view.querySelector('#ssDeadline').value || '';
+                c.SwitchOnStart = view.querySelector('#ssOnStart').checked;
+                c.SwitchOnEnd = view.querySelector('#ssOnEnd').checked;
+                var st = parseInt(view.querySelector('#ssTimeout').value, 10);
+                c.SwitchTimeoutSeconds = isNaN(st) ? 15 : Math.max(5, Math.min(120, st));
+                c.SwitchStartHeader = view.querySelector('#ssStartHeader').value;
+                c.SwitchStartText = view.querySelector('#ssStartText').value;
+                c.SwitchEndHeader = view.querySelector('#ssEndHeader').value;
+                c.SwitchEndText = view.querySelector('#ssEndText').value;
+                var boxes = view.querySelectorAll('.ssUser');
+                if (boxes.length) c.SwitchExcludedUserIds = Array.prototype.filter.call(boxes, function (b) { return b.checked; }).map(function (b) { return b.getAttribute('data-id'); });
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);
                 });

@@ -4,6 +4,22 @@ namespace CoveHelper.Configuration
 {
     public class PluginConfiguration : BasePluginConfiguration
     {
+        // ---- Server switch notice (off by default) ----
+        /// <summary>Show an on-screen message announcing the Emby switch-off date at playback start/end.</summary>
+        public bool SwitchNoticeEnabled { get; set; } = false;
+        /// <summary>Switch-off date, yyyy-MM-dd (server-local). Empty = nothing is sent. No messages after this day.</summary>
+        public string SwitchDeadline { get; set; } = "";
+        public string SwitchStartHeader { get; set; } = "Important: server change";
+        public string SwitchStartText { get; set; } = "This Emby server will be switched off on {date}. Your new account is ready on Jellyfin, with your history included. Please message the Admin to switch. 🙂";
+        public string SwitchEndHeader { get; set; } = "Reminder";
+        public string SwitchEndText { get; set; } = "Only {daysText} left until Emby is switched off ({date}). Message the Admin to get your Jellyfin account.";
+        public bool SwitchOnStart { get; set; } = true;
+        public bool SwitchOnEnd { get; set; } = true;
+        /// <summary>How long the message stays on screen (5–120 s).</summary>
+        public int SwitchTimeoutSeconds { get; set; } = 15;
+        /// <summary>User ids that never get the message (admins never get it anyway).</summary>
+        public string[] SwitchExcludedUserIds { get; set; } = new string[0];
+
         // ---- Pause Keeper (same keys as the old Pause Keeper plugin) ----
         public bool Enabled { get; set; } = true;
         public int MaxPauseMinutes { get; set; } = 120;

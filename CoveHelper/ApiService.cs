@@ -41,6 +41,7 @@ namespace CoveHelper
         public MarkersStatusDto Markers { get; set; }
         public PlaybackInsightStatusDto PlaybackInsight { get; set; }
         public LibraryStatsStatusDto LibraryStats { get; set; }
+        public ServerSwitchStatusDto ServerSwitch { get; set; }
         public UpdateStatusDto Update { get; set; }
     }
 
@@ -128,7 +129,12 @@ namespace CoveHelper
         public MarkersInfoDto Markers { get; set; }
         public PlaybackInsightInfoDto PlaybackInsight { get; set; }
         public LibraryStatsInfoDto LibraryStats { get; set; }
+        public ServerSwitchInfoDto ServerSwitch { get; set; }
     }
+
+    [Route("/CoveHelper/SwitchNotice/Test", "POST", Summary = "Send the server switch start message (saved settings) to the calling admin's sessions")]
+    [Authenticated(Roles = "Admin")]
+    public class PostCoveHelperSwitchNoticeTest : IReturn<SwitchTestResultDto> { }
 
     [Route("/CoveHelper/Playback/Insight", "GET", Summary = "Server-side playback facts for one item (load, hardware, limits, subtitle costs) before playback")]
     [Authenticated]
@@ -198,7 +204,7 @@ namespace CoveHelper
 
     public class CoveHelperService : IService, IRequiresRequest
     {
-        public const int SettingsSchemaVersion = 6;
+        public const int SettingsSchemaVersion = 7;
         private readonly IAuthorizationContext _authContext;
 
         public CoveHelperService(IAuthorizationContext authContext) { _authContext = authContext; }
@@ -229,6 +235,8 @@ namespace CoveHelper
             if (pi.Enabled) caps.Add("playbackInsight");
             var ls = CoveHelper.LibraryStats.Info();
             if (ls.Enabled) caps.Add("libraryStats");
+            var ss = CoveHelper.ServerSwitch.Info();
+            if (ss.Enabled) caps.Add("serverSwitch");
             return new InfoDto
             {
                 Name = Plugin.PluginName,
@@ -251,7 +259,8 @@ namespace CoveHelper
                 NewItems = new NewItemsInfoDto { Enabled = ni.Enabled, DelaySeconds = ni.DelaySeconds, Sent = ni.Sent },
                 Markers = new MarkersInfoDto { Enabled = mk.Enabled, FillCreditsFromSeason = mk.FillCreditsFromSeason, IntrosFilled = mk.IntrosFilled, CreditsFilled = mk.CreditsFilled, LastRunUtc = mk.LastRunUtc },
                 PlaybackInsight = pi,
-                LibraryStats = ls
+                LibraryStats = ls,
+                ServerSwitch = ss
             };
         }
 
@@ -266,6 +275,7 @@ namespace CoveHelper
             Markers = MarkerFiller.Snapshot(),
             PlaybackInsight = CoveHelper.PlaybackInsight.Snapshot(),
             LibraryStats = CoveHelper.LibraryStats.Snapshot(),
+            ServerSwitch = CoveHelper.ServerSwitch.Snapshot(),
             Update = UpdateManager.Snapshot()
         };
 
@@ -327,6 +337,8 @@ namespace CoveHelper
             CoveHelper.LibraryStats.QueueNow();
             return CoveHelper.LibraryStats.Snapshot();
         });
+
+        public async Task<object> Post(PostCoveHelperSwitchNoticeTest request) => await CoveHelper.ServerSwitch.TestAsync(Caller()).ConfigureAwait(false);
 
         public object Post(PostCoveHelperMarkersUndo request) => MarkerFiller.Undo();
 
