@@ -29,6 +29,8 @@ namespace CoveHelper
         public int SentToday { get; set; }
         public string Frequency { get; set; }
         public string Display { get; set; }
+        /// <summary>SwitchNewServer as rendered for {newServer} (SettingsSchema 9).</summary>
+        public string NewServer { get; set; }
         public long SentTotal { get; set; }
         public int UsersStillOnEmby { get; set; }
         public string LastSentUtc { get; set; }
@@ -46,6 +48,8 @@ namespace CoveHelper
         public string Frequency { get; set; }
         /// <summary>"UntilClosed" or "Timed" (SettingsSchema 8).</summary>
         public string Display { get; set; }
+        /// <summary>SwitchNewServer as rendered for {newServer} (SettingsSchema 9).</summary>
+        public string NewServer { get; set; }
     }
 
     public class SwitchTestResultDto
@@ -213,7 +217,7 @@ namespace CoveHelper
                 if (reason != null) { Skip(type, user.Name, reason); return; }
                 var header = type == ServerSwitchLogic.Start ? StartHeader(cfg) : EndHeader(cfg);
                 var text = type == ServerSwitchLogic.Start ? StartText(cfg) : EndText(cfg);
-                await SendAsync(session, ServerSwitchLogic.Render(header, deadline, today), ServerSwitchLogic.Render(text, deadline, today), cfg).ConfigureAwait(false);
+                await SendAsync(session, ServerSwitchLogic.Render(header, deadline, today, cfg.SwitchNewServer), ServerSwitchLogic.Render(text, deadline, today, cfg.SwitchNewServer), cfg).ConfigureAwait(false);
                 var to = user.Name + " on " + session.Client + (string.IsNullOrEmpty(session.DeviceName) ? "" : " (" + session.DeviceName + ")");
                 lock (_lock)
                 {
@@ -267,8 +271,8 @@ namespace CoveHelper
             if (!ServerSwitchLogic.TryParseDeadline(cfg.SwitchDeadline, out var deadline))
                 return new SwitchTestResultDto { Reason = "Set a deadline (and save) first." };
             var today = Today;
-            var header = ServerSwitchLogic.Render(StartHeader(cfg), deadline, today);
-            var text = ServerSwitchLogic.Render(StartText(cfg), deadline, today);
+            var header = ServerSwitchLogic.Render(StartHeader(cfg), deadline, today, cfg.SwitchNewServer);
+            var text = ServerSwitchLogic.Render(StartText(cfg), deadline, today, cfg.SwitchNewServer);
             var names = new List<string>();
             var sessions = me._sessionManager.Sessions
                 .Where(s => s != null && s.UserInternalId == caller.InternalId && s.IsActive)
@@ -304,7 +308,8 @@ namespace CoveHelper
                 Enabled = cfg.SwitchNoticeEnabled,
                 Deadline = string.IsNullOrEmpty(cfg.SwitchDeadline) ? null : cfg.SwitchDeadline,
                 Frequency = ServerSwitchLogic.NormalizeFrequency(cfg.SwitchFrequency),
-                Display = ServerSwitchLogic.NormalizeDisplay(cfg.SwitchDisplay)
+                Display = ServerSwitchLogic.NormalizeDisplay(cfg.SwitchDisplay),
+                NewServer = ServerSwitchLogic.NewServerText(cfg.SwitchNewServer)
             };
         }
 
@@ -320,6 +325,7 @@ namespace CoveHelper
                 Deadline = string.IsNullOrEmpty(cfg.SwitchDeadline) ? null : cfg.SwitchDeadline,
                 Frequency = ServerSwitchLogic.NormalizeFrequency(cfg.SwitchFrequency),
                 Display = ServerSwitchLogic.NormalizeDisplay(cfg.SwitchDisplay),
+                NewServer = ServerSwitchLogic.NewServerText(cfg.SwitchNewServer),
                 Inactive = ServerSwitchLogic.InactiveReason(cfg.SwitchNoticeEnabled, cfg.SwitchDeadline, today)
             };
             if (ServerSwitchLogic.TryParseDeadline(cfg.SwitchDeadline, out var d))

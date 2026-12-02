@@ -109,6 +109,7 @@ Settings are read/written with Emby's own `GET` / `POST /Plugins/4918235a-c0e2-4
 | `LibraryStats` | bool | `true` (SettingsSchema 5) |
 | `SwitchNoticeEnabled` | bool | `false` (SettingsSchema 7) |
 | `SwitchDeadline` | string `yyyy-MM-dd` (server-local) | `""` (nothing sent) |
+| `SwitchNewServer` | string (name or address of the new server, used as `{newServer}`) | `""` → `the new server` (SettingsSchema 9) |
 | `SwitchStartHeader` / `SwitchStartText` | string | see below |
 | `SwitchEndHeader` / `SwitchEndText` | string | see below |
 | `SwitchOnStart` / `SwitchOnEnd` | bool | `true` / `true` |
@@ -180,10 +181,10 @@ Cove's Activity → **Insights**, **Year in review** and **Cleanup** used to loa
 - Info/Status `ResumeKeeper` block gains `KeepResumeForPlayed`. SettingsSchema 6.
 
 ## Server switch notice (0.3.0-beta.12)
-For moving users off this Emby server (e.g. to Jellyfin). Off by default; first section of the settings page.
+For moving users off this Emby server to any new server (Jellyfin, Plex, another Emby, a new address, …). Off by default; first section of the settings page.
 - When a user starts something (after ~3 s) and/or finishes something (plays ≥ 60 s), Emby shows an on-screen message (`ISessionManager.SendMessageCommand(null, sessionId, MessageCommand{Header, Text, TimeoutMs})` → GeneralCommand `DisplayMessage`, sent as the server) announcing the switch-off date.
 - Never to admins or excluded users; only to sessions whose `SupportedCommands` contain `DisplayMessage` (Emby web, Emby for Android / Google TV, …); at most once per user, message type and server-local day when `SwitchFrequency` = `OncePerDay` (kept in `<plugin data>/serverswitch.json`, survives restarts); nothing without a deadline; stops by itself after the deadline day.
-- Placeholders: `{date}` → `15 January 2027`, `{days}` → `23`, `{daysText}` → `23 days` / `1 day`. Defaults: start "Important: server change" / "This Emby server will be switched off on {date}. Your new account is ready on Jellyfin, with your history included. Please message the Admin to switch. 🙂"; end "Reminder" / "Only {daysText} left until Emby is switched off ({date}). Message the Admin to get your Jellyfin account."
+- Placeholders: `{date}` → `15 January 2027`, `{days}` → `23`, `{daysText}` → `23 days` / `1 day`, `{newServer}` → trimmed `SwitchNewServer`, or `the new server` when empty. Defaults (0.3.0-beta.14): start "Important: server change" / "This server will be switched off on {date}. Your new account is ready on {newServer}. Please message the admin to switch."; end "Reminder" / "Only {daysText} left until this server is switched off ({date}). Message the admin to get your {newServer} account.". Saved texts are kept as they are; only fresh installs (or emptied fields) get these defaults.
 - `POST /CoveHelper/SwitchNotice/Test` (admin) sends the rendered start message (saved settings) to the caller's own active sessions → `{Sent, Sessions[], Reason?}`.
 - Info: capability `serverSwitch` while on, block `ServerSwitch {Enabled, Deadline}`. Status: `ServerSwitch {Enabled, Running, Deadline, DeadlineText, DaysLeft, Inactive, SentToday, SentTotal, UsersStillOnEmby, LastSentUtc, LastSentTo, LastSkippedUtc, LastSkippedReason, Error}`. SettingsSchema 7.
 - Log: `CoveHelper: Server switch notice (start|end) sent to <user> on <client>` / `… skipped <user>: <reason>`.
@@ -194,6 +195,12 @@ For moving users off this Emby server (e.g. to Jellyfin). Off by default; first 
 - `SwitchDisplay`: `UntilClosed` (default) sends `TimeoutMs = null`; `Timed` sends `TimeoutMs = SwitchTimeoutSeconds × 1000`.
 - Why: Emby web 4.10.2 handles `DisplayMessage` in `/web/modules/common/input/api.js` (`displayMessage(cmd)`): with `TimeoutMs` it calls `modules/toast/toast.js`, which **ignores** `timeoutMs` — the toast fades out after a fixed ~3 s (`toast.css`: `toast-fade-out .3s ease 3s`). Without `TimeoutMs` it calls `modules/common/dialogs/alert.js`, a dialog with a "Got it" button that stays until the user closes it. The dialog code (`modules/dialog/dialog.js`, `dialoghelper.js`) does not pause the player, so video keeps playing behind the box. Other apps may treat both cases differently.
 - Info `ServerSwitch` and Status `ServerSwitch` gain `Frequency` and `Display`. Status `SentToday` counts every message sent today (all modes).
+
+### New server setting (0.3.0-beta.14, SettingsSchema 9)
+
+- `SwitchNewServer` (settings page: *New server*, above the message texts) fills `{newServer}`; empty → `the new server`. Example: the owner sets it to `Jellyfin`.
+- Default texts are neutral (no server product names). Existing saved texts are not changed.
+- Info `ServerSwitch` and Status `ServerSwitch` gain `NewServer` (the rendered value).
 
 ## Remove
 

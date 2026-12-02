@@ -204,7 +204,7 @@ namespace CoveHelper
 
     public class CoveHelperService : IService, IRequiresRequest
     {
-        public const int SettingsSchemaVersion = 8;
+        public const int SettingsSchemaVersion = 9;
         private readonly IAuthorizationContext _authContext;
 
         public CoveHelperService(IAuthorizationContext authContext) { _authContext = authContext; }

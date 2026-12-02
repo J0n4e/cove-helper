@@ -47,16 +47,20 @@
           <input is="emby-input" type="number" id="ssTimeout" min="5" max="120" label="Display time (seconds):" />
           <div class="fieldDescription">Only for "For N seconds". Honoured by some apps; Emby web ignores it.</div>
         </div>
+        <div class="inputContainer">
+          <input is="emby-input" type="text" id="ssNewServer" label="New server:" />
+          <div class="fieldDescription">e.g. Jellyfin, Plex or a new address. Used as {newServer}.</div>
+        </div>
         <div class="inputContainer"><input is="emby-input" type="text" id="ssStartHeader" label="Start message title:" /></div>
         <div class="inputContainer">
           <label class="inputLabel" for="ssStartText">Start message text:</label>
-          <textarea id="ssStartText" rows="3" class="emby-textarea" style="width:100%;" placeholder="{date}, {days}, {daysText}"></textarea>
+          <textarea id="ssStartText" rows="3" class="emby-textarea" style="width:100%;" placeholder="{date}, {days}, {daysText}, {newServer}"></textarea>
         </div>
         <div class="inputContainer"><input is="emby-input" type="text" id="ssEndHeader" label="End message title:" /></div>
         <div class="inputContainer">
           <label class="inputLabel" for="ssEndText">End message text:</label>
-          <textarea id="ssEndText" rows="3" class="emby-textarea" style="width:100%;" placeholder="{date}, {days}, {daysText}"></textarea>
-          <div class="fieldDescription">Placeholders: {date} = 15 January 2027 · {days} = 23 · {daysText} = "23 days" / "1 day".</div>
+          <textarea id="ssEndText" rows="3" class="emby-textarea" style="width:100%;" placeholder="{date}, {days}, {daysText}, {newServer}"></textarea>
+          <div class="fieldDescription">Placeholders: {date} = 15 January 2027 · {days} = 23 · {daysText} = "23 days" / "1 day" · {newServer} = the New server field (empty: "the new server").</div>
         </div>
         <div class="inputContainer">
           <label class="inputLabel">Don't send to these users:</label>

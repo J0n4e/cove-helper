@@ -105,6 +105,32 @@ static class P
         var back = (CoveHelper.Configuration.PluginConfiguration)xs.Deserialize(new System.IO.StringReader(sw.ToString()));
         Eq(back.SwitchFrequency, "OncePerDay", "explicit once a day survives save/load");
 
+        // beta.14: {newServer}
+        Eq(L.Render("ready on {newServer}", dl, dl, "Jellyfin"), "ready on Jellyfin", "newServer with value");
+        Eq(L.Render("ready on {newServer}", dl, dl, "  Plex  "), "ready on Plex", "newServer trimmed");
+        Eq(L.Render("ready on {newServer}", dl, dl, ""), "ready on the new server", "newServer empty");
+        Eq(L.Render("ready on {newServer}", dl, dl, "   "), "ready on the new server", "newServer whitespace");
+        Eq(L.Render("ready on {newServer}", dl, dl), "ready on the new server", "newServer null");
+        Eq(L.Render(fresh.SwitchEndText, dl, D("2027-01-14"), "Jellyfin"), "Only 1 day left until this server is switched off (15 January 2027). Message the admin to get your Jellyfin account.", "new default end text");
+        Eq(fresh.SwitchNewServer, "", "new install: new server empty");
+        Eq(fresh.SwitchStartText.Contains("Jellyfin") || fresh.SwitchStartText.Contains("Emby") || fresh.SwitchEndText.Contains("Jellyfin") || fresh.SwitchEndText.Contains("Emby"), false, "defaults neutral");
+        var oldStart = "This Emby server will be switched off on {date}. Your new account is ready on Jellyfin, with your history included. Please message the Admin to switch. 🙂";
+        var oldEnd = "Only {daysText} left until Emby is switched off ({date}). Message the Admin to get your Jellyfin account.";
+        var beta13 = @"<?xml version=""1.0""?><PluginConfiguration xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instance"" xmlns:xsd=""http://www.w3.org/2001/XMLSchema"">
+<SwitchNoticeEnabled>true</SwitchNoticeEnabled><SwitchDeadline>2027-01-15</SwitchDeadline><SwitchStartHeader>Important: server change</SwitchStartHeader>
+<SwitchStartText>" + oldStart + @"</SwitchStartText><SwitchEndHeader>Reminder</SwitchEndHeader><SwitchEndText>" + oldEnd + @"</SwitchEndText>
+<SwitchFrequency>EveryPlay</SwitchFrequency><SwitchDisplay>UntilClosed</SwitchDisplay></PluginConfiguration>";
+        var b13 = (CoveHelper.Configuration.PluginConfiguration)xs.Deserialize(new System.IO.StringReader(beta13));
+        Eq(b13.SwitchStartText, oldStart, "beta.13 start text preserved (xml)");
+        Eq(b13.SwitchEndText, oldEnd, "beta.13 end text preserved (xml)");
+        Eq(b13.SwitchStartHeader, "Important: server change", "beta.13 start header preserved");
+        Eq(b13.SwitchNewServer, "", "beta.13 xml: new server loads empty");
+        var j13 = "{\"SwitchNoticeEnabled\":true,\"SwitchDeadline\":\"2027-01-15\",\"SwitchStartText\":\"" + oldStart + "\",\"SwitchEndText\":\"" + oldEnd + "\"}";
+        var bj = System.Text.Json.JsonSerializer.Deserialize<CoveHelper.Configuration.PluginConfiguration>(j13);
+        Eq(bj.SwitchStartText, oldStart, "beta.13 start text preserved (json)");
+        Eq(bj.SwitchEndText, oldEnd, "beta.13 end text preserved (json)");
+        Eq(bj.SwitchNewServer, "", "beta.13 json: new server loads empty");
+
         Console.WriteLine(fail == 0 ? "ALL PASS" : fail + " FAILED");
         return fail == 0 ? 0 : 1;
     }

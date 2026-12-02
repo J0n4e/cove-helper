@@ -32,11 +32,17 @@ namespace CoveHelper
 
         public static string DaysText(int days) => days == 1 ? "1 day" : days.ToString(CultureInfo.InvariantCulture) + " days";
 
-        /// <summary>Replaces {date}, {days} and {daysText}.</summary>
-        public static string Render(string template, DateTime deadline, DateTime today)
+        public const string DefaultNewServer = "the new server";
+
+        /// <summary>Trimmed SwitchNewServer, or "the new server" when empty.</summary>
+        public static string NewServerText(string newServer) => string.IsNullOrWhiteSpace(newServer) ? DefaultNewServer : newServer.Trim();
+
+        /// <summary>Replaces {date}, {days}, {daysText} and {newServer}.</summary>
+        public static string Render(string template, DateTime deadline, DateTime today, string newServer = null)
         {
             var days = DaysLeft(today, deadline);
             return (template ?? "")
+                .Replace("{newServer}", NewServerText(newServer))
                 .Replace("{daysText}", DaysText(days))
                 .Replace("{days}", days.ToString(CultureInfo.InvariantCulture))
                 .Replace("{date}", FormatDate(deadline));

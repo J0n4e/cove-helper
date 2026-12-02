@@ -9,10 +9,12 @@ namespace CoveHelper.Configuration
         public bool SwitchNoticeEnabled { get; set; } = false;
         /// <summary>Switch-off date, yyyy-MM-dd (server-local). Empty = nothing is sent. No messages after this day.</summary>
         public string SwitchDeadline { get; set; } = "";
+        /// <summary>Name or address of the new server, used as {newServer} (empty = "the new server"). SettingsSchema 9.</summary>
+        public string SwitchNewServer { get; set; } = "";
         public string SwitchStartHeader { get; set; } = "Important: server change";
-        public string SwitchStartText { get; set; } = "This Emby server will be switched off on {date}. Your new account is ready on Jellyfin, with your history included. Please message the Admin to switch. 🙂";
+        public string SwitchStartText { get; set; } = "This server will be switched off on {date}. Your new account is ready on {newServer}. Please message the admin to switch.";
         public string SwitchEndHeader { get; set; } = "Reminder";
-        public string SwitchEndText { get; set; } = "Only {daysText} left until Emby is switched off ({date}). Message the Admin to get your Jellyfin account.";
+        public string SwitchEndText { get; set; } = "Only {daysText} left until this server is switched off ({date}). Message the admin to get your {newServer} account.";
         public bool SwitchOnStart { get; set; } = true;
         public bool SwitchOnEnd { get; set; } = true;
         /// <summary>"EveryPlay" (default; start message deduped per session+item for 2 min) or "OncePerDay" (per user and message type).

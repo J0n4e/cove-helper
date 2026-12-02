@@ -185,10 +185,11 @@ define(['loading'], function (loading) {
                 view.querySelector('#ssFrequency').value = c.SwitchFrequency === 'OncePerDay' ? 'OncePerDay' : 'EveryPlay';
                 view.querySelector('#ssDisplay').value = c.SwitchDisplay === 'Timed' ? 'Timed' : 'UntilClosed';
                 view.querySelector('#ssTimeoutBox').style.display = view.querySelector('#ssDisplay').value === 'Timed' ? '' : 'none';
+                view.querySelector('#ssNewServer').value = c.SwitchNewServer || '';
                 view.querySelector('#ssStartHeader').value = c.SwitchStartHeader == null ? 'Important: server change' : c.SwitchStartHeader;
-                view.querySelector('#ssStartText').value = c.SwitchStartText || 'This Emby server will be switched off on {date}. Your new account is ready on Jellyfin, with your history included. Please message the Admin to switch. 🙂';
+                view.querySelector('#ssStartText').value = c.SwitchStartText || 'This server will be switched off on {date}. Your new account is ready on {newServer}. Please message the admin to switch.';
                 view.querySelector('#ssEndHeader').value = c.SwitchEndHeader == null ? 'Reminder' : c.SwitchEndHeader;
-                view.querySelector('#ssEndText').value = c.SwitchEndText || 'Only {daysText} left until Emby is switched off ({date}). Message the Admin to get your Jellyfin account.';
+                view.querySelector('#ssEndText').value = c.SwitchEndText || 'Only {daysText} left until this server is switched off ({date}). Message the admin to get your {newServer} account.';
                 loadUsers(c.SwitchExcludedUserIds);
                 loading.hide();
             });
@@ -228,6 +229,7 @@ define(['loading'], function (loading) {
                 c.SwitchDisplay = view.querySelector('#ssDisplay').value;
                 var st = parseInt(view.querySelector('#ssTimeout').value, 10);
                 c.SwitchTimeoutSeconds = isNaN(st) ? 15 : Math.max(5, Math.min(120, st));
+                c.SwitchNewServer = view.querySelector('#ssNewServer').value.trim();
                 c.SwitchStartHeader = view.querySelector('#ssStartHeader').value;
                 c.SwitchStartText = view.querySelector('#ssStartText').value;
                 c.SwitchEndHeader = view.querySelector('#ssEndHeader').value;
