@@ -112,7 +112,9 @@ Settings are read/written with Emby's own `GET` / `POST /Plugins/4918235a-c0e2-4
 | `SwitchStartHeader` / `SwitchStartText` | string | see below |
 | `SwitchEndHeader` / `SwitchEndText` | string | see below |
 | `SwitchOnStart` / `SwitchOnEnd` | bool | `true` / `true` |
-| `SwitchTimeoutSeconds` | int 5–120 | `15` |
+| `SwitchFrequency` | `"EveryPlay"` \| `"OncePerDay"` | `"EveryPlay"` (SettingsSchema 8; beta.12 configs become `EveryPlay`) |
+| `SwitchDisplay` | `"UntilClosed"` \| `"Timed"` | `"UntilClosed"` (SettingsSchema 8) |
+| `SwitchTimeoutSeconds` | int 5–120 (only `Timed`) | `15` |
 | `SwitchExcludedUserIds` | string[] (Emby user Ids) | `[]` |
 
 ## Marker Filler (0.3.0-beta.7)
@@ -180,11 +182,18 @@ Cove's Activity → **Insights**, **Year in review** and **Cleanup** used to loa
 ## Server switch notice (0.3.0-beta.12)
 For moving users off this Emby server (e.g. to Jellyfin). Off by default; first section of the settings page.
 - When a user starts something (after ~3 s) and/or finishes something (plays ≥ 60 s), Emby shows an on-screen message (`ISessionManager.SendMessageCommand(null, sessionId, MessageCommand{Header, Text, TimeoutMs})` → GeneralCommand `DisplayMessage`, sent as the server) announcing the switch-off date.
-- Never to admins or excluded users; only to sessions whose `SupportedCommands` contain `DisplayMessage` (Emby web, Emby for Android / Google TV, …); at most once per user, message type and server-local day (kept in `<plugin data>/serverswitch.json`, survives restarts); nothing without a deadline; stops by itself after the deadline day.
+- Never to admins or excluded users; only to sessions whose `SupportedCommands` contain `DisplayMessage` (Emby web, Emby for Android / Google TV, …); at most once per user, message type and server-local day when `SwitchFrequency` = `OncePerDay` (kept in `<plugin data>/serverswitch.json`, survives restarts); nothing without a deadline; stops by itself after the deadline day.
 - Placeholders: `{date}` → `15 January 2027`, `{days}` → `23`, `{daysText}` → `23 days` / `1 day`. Defaults: start "Important: server change" / "This Emby server will be switched off on {date}. Your new account is ready on Jellyfin, with your history included. Please message the Admin to switch. 🙂"; end "Reminder" / "Only {daysText} left until Emby is switched off ({date}). Message the Admin to get your Jellyfin account."
 - `POST /CoveHelper/SwitchNotice/Test` (admin) sends the rendered start message (saved settings) to the caller's own active sessions → `{Sent, Sessions[], Reason?}`.
 - Info: capability `serverSwitch` while on, block `ServerSwitch {Enabled, Deadline}`. Status: `ServerSwitch {Enabled, Running, Deadline, DeadlineText, DaysLeft, Inactive, SentToday, SentTotal, UsersStillOnEmby, LastSentUtc, LastSentTo, LastSkippedUtc, LastSkippedReason, Error}`. SettingsSchema 7.
 - Log: `CoveHelper: Server switch notice (start|end) sent to <user> on <client>` / `… skipped <user>: <reason>`.
+
+### Frequency and display time (0.3.0-beta.13, SettingsSchema 8)
+
+- `SwitchFrequency`: `EveryPlay` (default) sends the start and end message on every play. Anti-spam: no second start message for the same session + item within 2 minutes (resume/restart storms); the end message still needs a play of ≥ 60 s. `OncePerDay` keeps the beta.12 behaviour (once per user, message type and day). Existing configs without the key become `EveryPlay`.
+- `SwitchDisplay`: `UntilClosed` (default) sends `TimeoutMs = null`; `Timed` sends `TimeoutMs = SwitchTimeoutSeconds × 1000`.
+- Why: Emby web 4.10.2 handles `DisplayMessage` in `/web/modules/common/input/api.js` (`displayMessage(cmd)`): with `TimeoutMs` it calls `modules/toast/toast.js`, which **ignores** `timeoutMs` — the toast fades out after a fixed ~3 s (`toast.css`: `toast-fade-out .3s ease 3s`). Without `TimeoutMs` it calls `modules/common/dialogs/alert.js`, a dialog with a "Got it" button that stays until the user closes it. The dialog code (`modules/dialog/dialog.js`, `dialoghelper.js`) does not pause the player, so video keeps playing behind the box. Other apps may treat both cases differently.
+- Info `ServerSwitch` and Status `ServerSwitch` gain `Frequency` and `Display`. Status `SentToday` counts every message sent today (all modes).
 
 ## Remove
 

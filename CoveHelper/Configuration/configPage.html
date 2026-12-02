@@ -16,7 +16,7 @@
           <div id="ssTestResult" class="fieldDescription" style="margin-top:.5em;">Sends the start message (saved settings) to your own open Emby apps, including this browser tab.</div></div>
         <div class="checkboxContainer checkboxContainer-withDescription">
           <label><input is="emby-checkbox" type="checkbox" id="ssEnabled" /><span>Show the server switch message</span></label>
-          <div class="fieldDescription checkboxFieldDescription">At most once a day per user for each message. Stops by itself after the switch-off date. Only apps that can show on-screen messages get it (Emby web, Android/Google TV and most other Emby apps).</div>
+          <div class="fieldDescription checkboxFieldDescription">Stops by itself after the switch-off date. Only apps that can show on-screen messages get it (Emby web, Android/Google TV and most other Emby apps).</div>
         </div>
         <div class="inputContainer">
           <input is="emby-input" type="date" id="ssDeadline" label="Switch-off date:" />
@@ -29,8 +29,23 @@
           <label><input is="emby-checkbox" type="checkbox" id="ssOnEnd" /><span>Show when playback ends</span></label>
           <div class="fieldDescription checkboxFieldDescription">Not after plays shorter than a minute.</div>
         </div>
-        <div class="inputContainer">
+        <div class="selectContainer selectContainer-withDescription">
+          <select is="emby-select" id="ssFrequency" label="How often:">
+            <option value="EveryPlay">Every play</option>
+            <option value="OncePerDay">Once a day per user</option>
+          </select>
+          <div class="fieldDescription">Every play: the start and end message on every play (the same title restarted on the same device within 2 minutes gets no second start message). Once a day: each message at most once a day per user.</div>
+        </div>
+        <div class="selectContainer selectContainer-withDescription">
+          <select is="emby-select" id="ssDisplay" label="How long it stays:">
+            <option value="UntilClosed">Until closed (OK button)</option>
+            <option value="Timed">For N seconds</option>
+          </select>
+          <div class="fieldDescription">Emby web shows timed messages only briefly (about 3 seconds, whatever you set); Until closed shows a box with an OK ("Got it") button. The box does not pause the video — it plays on behind it until the user closes it. Other Emby apps may show either kind differently.</div>
+        </div>
+        <div class="inputContainer" id="ssTimeoutBox">
           <input is="emby-input" type="number" id="ssTimeout" min="5" max="120" label="Display time (seconds):" />
+          <div class="fieldDescription">Only for "For N seconds". Honoured by some apps; Emby web ignores it.</div>
         </div>
         <div class="inputContainer"><input is="emby-input" type="text" id="ssStartHeader" label="Start message title:" /></div>
         <div class="inputContainer">

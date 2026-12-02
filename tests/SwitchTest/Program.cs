@@ -53,6 +53,58 @@ static class P
         L.MarkSent(log, "u3", L.Start, D("2026-12-05"));
         Eq(log.Count, 1, "old records pruned");
 
+        // ---- frequency ----
+        var t0 = new DateTime(2026, 12, 2, 20, 0, 0, DateTimeKind.Utc);
+        var recent = new Dictionary<string, DateTime>();
+        var flog = new List<SwitchSentEntry>();
+        string F(string freq, string type, string sess, string item, DateTime now)
+        {
+            var r = L.FrequencyReason(freq, flog, "u1", type, now.Date, recent, sess, item, now);
+            if (r == null) L.MarkSent(flog, "u1", type, now.Date);
+            return r;
+        }
+        Eq(F("EveryPlay", L.Start, "s1", "i1", t0), null, "every play: first start");
+        Eq(F("EveryPlay", L.End, "s1", "i1", t0.AddMinutes(1)), null, "every play: end");
+        Eq(F("EveryPlay", L.End, "s1", "i1", t0.AddMinutes(1.5)), null, "every play: end again (no dedupe on end)");
+        Eq(F("EveryPlay", L.Start, "s1", "i1", t0.AddSeconds(90)), "same item restarted within 2 min", "every play: restart within 2 min deduped");
+        Eq(F("EveryPlay", L.Start, "s1", "i2", t0.AddSeconds(91)), null, "every play: other item sends");
+        Eq(F("EveryPlay", L.Start, "s2", "i1", t0.AddSeconds(92)), null, "every play: other session sends");
+        Eq(F("EveryPlay", L.Start, "s1", "i1", t0.AddMinutes(2)), null, "every play: same item after 2 min sends");
+        Eq(F("EveryPlay", L.Start, "s1", "i1", t0.AddMinutes(30)), null, "every play: same item later sends (2nd day-play)");
+        Eq(F("everyplay", L.Start, "s1", "i1", t0.AddMinutes(31)), "same item restarted within 2 min", "frequency case-insensitive");
+        Eq(F(null, L.Start, "s9", "i9", t0), null, "null frequency = every play");
+        flog.Clear();
+        Eq(F("OncePerDay", L.Start, "s1", "i5", t0), null, "once a day: first");
+        Eq(F("OncePerDay", L.Start, "s1", "i6", t0.AddHours(1)), "already sent today", "once a day: second blocked");
+        Eq(F("OncePerDay", L.End, "s1", "i6", t0.AddHours(1)), null, "once a day: end independent");
+        Eq(F("OncePerDay", L.Start, "s1", "i6", t0.AddDays(1)), null, "once a day: next day");
+        Eq(L.NormalizeFrequency("bogus"), "EveryPlay", "unknown frequency -> EveryPlay");
+        Eq(L.NormalizeFrequency(" oncePerDay "), "OncePerDay", "OncePerDay parsed");
+
+        // ---- display ----
+        Eq(L.TimeoutMs("UntilClosed", 15), (long?)null, "until closed: no TimeoutMs");
+        Eq(L.TimeoutMs(null, 15), (long?)null, "default display: no TimeoutMs");
+        Eq(L.TimeoutMs("Timed", 60), (long?)60000, "timed 60 s");
+        Eq(L.TimeoutMs("Timed", 1), (long?)5000, "timed clamped low");
+        Eq(L.TimeoutMs("Timed", 999), (long?)120000, "timed clamped high");
+
+        // ---- config defaults / migration (Emby stores the config with XmlSerializer) ----
+        var fresh = new CoveHelper.Configuration.PluginConfiguration();
+        Eq(fresh.SwitchFrequency, "EveryPlay", "new install: every play");
+        Eq(fresh.SwitchDisplay, "UntilClosed", "new install: until closed");
+        var beta12 = @"<?xml version=""1.0""?><PluginConfiguration xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instance"" xmlns:xsd=""http://www.w3.org/2001/XMLSchema"">
+<SwitchNoticeEnabled>true</SwitchNoticeEnabled><SwitchDeadline>2027-01-15</SwitchDeadline><SwitchOnStart>true</SwitchOnStart><SwitchOnEnd>true</SwitchOnEnd>
+<SwitchTimeoutSeconds>60</SwitchTimeoutSeconds><Enabled>true</Enabled><MaxPauseMinutes>120</MaxPauseMinutes></PluginConfiguration>";
+        var xs = new System.Xml.Serialization.XmlSerializer(typeof(CoveHelper.Configuration.PluginConfiguration));
+        var old = (CoveHelper.Configuration.PluginConfiguration)xs.Deserialize(new System.IO.StringReader(beta12));
+        Eq(old.SwitchFrequency, "EveryPlay", "beta.12 config migrates to every play");
+        Eq(old.SwitchDisplay, "UntilClosed", "beta.12 config migrates to until closed");
+        Eq(old.SwitchTimeoutSeconds, 60, "beta.12 timeout kept");
+        Eq(old.SwitchDeadline, "2027-01-15", "beta.12 deadline kept");
+        var sw = new System.IO.StringWriter(); old.SwitchFrequency = "OncePerDay"; xs.Serialize(sw, old);
+        var back = (CoveHelper.Configuration.PluginConfiguration)xs.Deserialize(new System.IO.StringReader(sw.ToString()));
+        Eq(back.SwitchFrequency, "OncePerDay", "explicit once a day survives save/load");
+
         Console.WriteLine(fail == 0 ? "ALL PASS" : fail + " FAILED");
         return fail == 0 ? 0 : 1;
     }

@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup>
-  <ItemGroup><Compile Include="../../CoveHelper/ServerSwitchLogic.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../CoveHelper/ServerSwitchLogic.cs" /><Compile Include="../../CoveHelper/Configuration/PluginConfiguration.cs" /></ItemGroup>
 </Project>

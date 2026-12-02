@@ -27,6 +27,8 @@ namespace CoveHelper
         /// <summary>null = sending today; else "off", "Set a deadline", "deadline passed".</summary>
         public string Inactive { get; set; }
         public int SentToday { get; set; }
+        public string Frequency { get; set; }
+        public string Display { get; set; }
         public long SentTotal { get; set; }
         public int UsersStillOnEmby { get; set; }
         public string LastSentUtc { get; set; }
@@ -40,6 +42,10 @@ namespace CoveHelper
     {
         public bool Enabled { get; set; }
         public string Deadline { get; set; }
+        /// <summary>"EveryPlay" or "OncePerDay" (SettingsSchema 8).</summary>
+        public string Frequency { get; set; }
+        /// <summary>"UntilClosed" or "Timed" (SettingsSchema 8).</summary>
+        public string Display { get; set; }
     }
 
     public class SwitchTestResultDto
@@ -55,12 +61,15 @@ namespace CoveHelper
         public string LastSentUtc { get; set; }
         public string LastSentTo { get; set; }
         public SwitchSentEntry[] Sent { get; set; }
+        public string CountDate { get; set; }
+        public int CountToday { get; set; }
     }
 
     /// <summary>
     /// Server switch notice: an on-screen message (ISessionManager.SendMessageCommand → GeneralCommand "DisplayMessage",
     /// sent as the server with controllingSessionId = null) at playback start and/or end, announcing the date Emby is
-    /// switched off. Never to admins or excluded users, at most once per user, type and server-local day, only before
+    /// switched off. Never to admins or excluded users; on every play (same session+item start deduped for 2 min) or at most
+    /// once per user, type and server-local day (SwitchFrequency); only before
     /// or on the deadline day.
     /// </summary>
     public class ServerSwitch : IServerEntryPoint
@@ -73,7 +82,10 @@ namespace CoveHelper
         private readonly object _lock = new object();
         private readonly ConcurrentDictionary<string, DateTimeOffset> _starts = new ConcurrentDictionary<string, DateTimeOffset>();
         private List<SwitchSentEntry> _sent = new List<SwitchSentEntry>();
+        private readonly Dictionary<string, DateTime> _recentStarts = new Dictionary<string, DateTime>();
         private long _sentTotal;
+        private string _countDate;
+        private int _countToday;
         private string _lastSentUtc, _lastSentTo, _lastSkippedUtc, _lastSkippedReason, _error;
 
         public ServerSwitch(ISessionManager sessionManager, IUserManager userManager, IJsonSerializer json, ILogManager logManager)
@@ -109,7 +121,8 @@ namespace CoveHelper
             _sessionManager.PlaybackStopped += OnPlaybackStopped;
             _current = this;
             var cfg = Config;
-            _logger.Info("CoveHelper: Server switch notice started (Enabled={0}, Deadline={1})", cfg.SwitchNoticeEnabled, string.IsNullOrEmpty(cfg.SwitchDeadline) ? "none" : cfg.SwitchDeadline);
+            _logger.Info("CoveHelper: Server switch notice started (Enabled={0}, Deadline={1}, Frequency={2}, Display={3})", cfg.SwitchNoticeEnabled, string.IsNullOrEmpty(cfg.SwitchDeadline) ? "none" : cfg.SwitchDeadline,
+                ServerSwitchLogic.NormalizeFrequency(cfg.SwitchFrequency), ServerSwitchLogic.NormalizeDisplay(cfg.SwitchDisplay));
         }
 
         public void Dispose()
@@ -193,8 +206,9 @@ namespace CoveHelper
                 if (reason != null) { Skip(type, user.Name, reason + " (" + session.Client + ")"); return; }
                 lock (_lock)
                 {
-                    if (ServerSwitchLogic.SentToday(_sent, userId, type, today)) { reason = "already sent today"; }
-                    else ServerSwitchLogic.MarkSent(_sent, userId, type, today);
+                    reason = ServerSwitchLogic.FrequencyReason(cfg.SwitchFrequency, _sent, userId, type, today,
+                        _recentStarts, session.Id, e.Item?.InternalId.ToString() ?? e.MediaSourceId, DateTime.UtcNow);
+                    if (reason == null) ServerSwitchLogic.MarkSent(_sent, userId, type, today);
                 }
                 if (reason != null) { Skip(type, user.Name, reason); return; }
                 var header = type == ServerSwitchLogic.Start ? StartHeader(cfg) : EndHeader(cfg);
@@ -204,6 +218,9 @@ namespace CoveHelper
                 lock (_lock)
                 {
                     _sentTotal++;
+                    var day = ServerSwitchLogic.Day(today);
+                    if (_countDate != day) { _countDate = day; _countToday = 0; }
+                    _countToday++;
                     _lastSentUtc = DateTimeOffset.UtcNow.ToString("o");
                     _lastSentTo = to;
                 }
@@ -216,10 +233,12 @@ namespace CoveHelper
 
         private Task SendAsync(SessionInfo session, string header, string text, PluginConfiguration cfg)
         {
-            var secs = Math.Max(5, Math.Min(120, cfg.SwitchTimeoutSeconds));
+            // TimeoutMs null: Emby web (4.10 modules/common/input/api.js displayMessage) shows alert.js — a box with a
+            // "Got it" button that stays until closed. With TimeoutMs it shows toast.js, which ignores the value (~3 s, toast.css).
+            var timeout = ServerSwitchLogic.TimeoutMs(cfg.SwitchDisplay, cfg.SwitchTimeoutSeconds);
             // Sent as the server: 4.10.2 SessionManager.SendGeneralCommand skips AssertCanControl when controllingSessionId is null.
             return _sessionManager.SendMessageCommand(null, session.Id,
-                new MessageCommand { Header = header, Text = text, TimeoutMs = secs * 1000L }, CancellationToken.None);
+                new MessageCommand { Header = header, Text = text, TimeoutMs = timeout }, CancellationToken.None);
         }
 
         private void Skip(string type, string who, string reason)
@@ -280,7 +299,13 @@ namespace CoveHelper
         public static ServerSwitchInfoDto Info()
         {
             var cfg = Config;
-            return new ServerSwitchInfoDto { Enabled = cfg.SwitchNoticeEnabled, Deadline = string.IsNullOrEmpty(cfg.SwitchDeadline) ? null : cfg.SwitchDeadline };
+            return new ServerSwitchInfoDto
+            {
+                Enabled = cfg.SwitchNoticeEnabled,
+                Deadline = string.IsNullOrEmpty(cfg.SwitchDeadline) ? null : cfg.SwitchDeadline,
+                Frequency = ServerSwitchLogic.NormalizeFrequency(cfg.SwitchFrequency),
+                Display = ServerSwitchLogic.NormalizeDisplay(cfg.SwitchDisplay)
+            };
         }
 
         public static ServerSwitchStatusDto Snapshot()
@@ -293,6 +318,8 @@ namespace CoveHelper
                 Enabled = cfg.SwitchNoticeEnabled,
                 Running = me != null,
                 Deadline = string.IsNullOrEmpty(cfg.SwitchDeadline) ? null : cfg.SwitchDeadline,
+                Frequency = ServerSwitchLogic.NormalizeFrequency(cfg.SwitchFrequency),
+                Display = ServerSwitchLogic.NormalizeDisplay(cfg.SwitchDisplay),
                 Inactive = ServerSwitchLogic.InactiveReason(cfg.SwitchNoticeEnabled, cfg.SwitchDeadline, today)
             };
             if (ServerSwitchLogic.TryParseDeadline(cfg.SwitchDeadline, out var d))
@@ -303,7 +330,7 @@ namespace CoveHelper
             if (me == null) return dto;
             lock (me._lock)
             {
-                dto.SentToday = ServerSwitchLogic.CountToday(me._sent, today);
+                dto.SentToday = me._countDate == ServerSwitchLogic.Day(today) ? me._countToday : 0;
                 dto.SentTotal = me._sentTotal;
                 dto.LastSentUtc = me._lastSentUtc;
                 dto.LastSentTo = me._lastSentTo;
@@ -334,6 +361,9 @@ namespace CoveHelper
                 _sentTotal = s.SentTotal;
                 _lastSentUtc = s.LastSentUtc;
                 _lastSentTo = s.LastSentTo;
+                _countDate = s.CountDate;
+                _countToday = s.CountToday;
+                if (_countDate == null) { _countDate = ServerSwitchLogic.Day(Today); _countToday = ServerSwitchLogic.CountToday(_sent, Today); }
             }
             catch (Exception ex)
             {
@@ -349,7 +379,7 @@ namespace CoveHelper
                 var path = StorePath;
                 if (path == null) return;
                 StoredSwitchState s;
-                lock (_lock) s = new StoredSwitchState { SentTotal = _sentTotal, LastSentUtc = _lastSentUtc, LastSentTo = _lastSentTo, Sent = _sent.ToArray() };
+                lock (_lock) s = new StoredSwitchState { SentTotal = _sentTotal, LastSentUtc = _lastSentUtc, LastSentTo = _lastSentTo, Sent = _sent.ToArray(), CountDate = _countDate, CountToday = _countToday };
                 lock (StoreLock)
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(path));

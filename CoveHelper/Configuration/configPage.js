@@ -23,7 +23,8 @@ define(['loading'], function (loading) {
             ss = ss || {};
             var el = view.querySelector('#ssStatusLine');
             var dot = function (c) { return '<span style="color:' + c + ';">&#9679;</span> '; };
-            var counts = ' · sent today ' + esc(ss.SentToday || 0) + ' · ' + esc(ss.SentTotal || 0) + ' in total · ' + esc(ss.UsersStillOnEmby || 0) + ' user(s) still on Emby'
+            var mode = ' · ' + (ss.Frequency === 'OncePerDay' ? 'once a day per user' : 'every play') + ', ' + (ss.Display === 'Timed' ? 'timed' : 'until closed');
+            var counts = mode + ' · sent today ' + esc(ss.SentToday || 0) + ' · ' + esc(ss.SentTotal || 0) + ' in total · ' + esc(ss.UsersStillOnEmby || 0) + ' user(s) still on Emby'
                 + (ss.LastSentUtc ? '<br/>Last: ' + esc(ss.LastSentTo || '?') + ' (' + esc(dateTime(ss.LastSentUtc)) + ')' : '')
                 + (ss.LastSkippedReason ? '<br/>Last skipped: ' + esc(ss.LastSkippedReason) + (ss.LastSkippedUtc ? ' (' + esc(dateTime(ss.LastSkippedUtc)) + ')' : '') : '')
                 + (ss.Error ? '<br/><span style="color:#e53935;">' + esc(ss.Error) + '</span>' : '');
@@ -119,6 +120,10 @@ define(['loading'], function (loading) {
             });
         });
 
+        view.querySelector('#ssDisplay').addEventListener('change', function () {
+            view.querySelector('#ssTimeoutBox').style.display = this.value === 'Timed' ? '' : 'none';
+        });
+
         view.querySelector('#ssTest').addEventListener('click', function () {
             var out = view.querySelector('#ssTestResult');
             out.textContent = 'Sending…';
@@ -177,6 +182,9 @@ define(['loading'], function (loading) {
                 view.querySelector('#ssOnStart').checked = c.SwitchOnStart !== false;
                 view.querySelector('#ssOnEnd').checked = c.SwitchOnEnd !== false;
                 view.querySelector('#ssTimeout').value = (c.SwitchTimeoutSeconds == null ? 15 : c.SwitchTimeoutSeconds);
+                view.querySelector('#ssFrequency').value = c.SwitchFrequency === 'OncePerDay' ? 'OncePerDay' : 'EveryPlay';
+                view.querySelector('#ssDisplay').value = c.SwitchDisplay === 'Timed' ? 'Timed' : 'UntilClosed';
+                view.querySelector('#ssTimeoutBox').style.display = view.querySelector('#ssDisplay').value === 'Timed' ? '' : 'none';
                 view.querySelector('#ssStartHeader').value = c.SwitchStartHeader == null ? 'Important: server change' : c.SwitchStartHeader;
                 view.querySelector('#ssStartText').value = c.SwitchStartText || 'This Emby server will be switched off on {date}. Your new account is ready on Jellyfin, with your history included. Please message the Admin to switch. 🙂';
                 view.querySelector('#ssEndHeader').value = c.SwitchEndHeader == null ? 'Reminder' : c.SwitchEndHeader;
@@ -216,6 +224,8 @@ define(['loading'], function (loading) {
                 c.SwitchDeadline = view.querySelector('#ssDeadline').value || '';
                 c.SwitchOnStart = view.querySelector('#ssOnStart').checked;
                 c.SwitchOnEnd = view.querySelector('#ssOnEnd').checked;
+                c.SwitchFrequency = view.querySelector('#ssFrequency').value;
+                c.SwitchDisplay = view.querySelector('#ssDisplay').value;
                 var st = parseInt(view.querySelector('#ssTimeout').value, 10);
                 c.SwitchTimeoutSeconds = isNaN(st) ? 15 : Math.max(5, Math.min(120, st));
                 c.SwitchStartHeader = view.querySelector('#ssStartHeader').value;

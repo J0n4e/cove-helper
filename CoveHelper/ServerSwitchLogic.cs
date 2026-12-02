@@ -91,6 +91,46 @@ namespace CoveHelper
             log.Add(new SwitchSentEntry { Key = k, Date = Day(today) });
         }
 
+        // ---- frequency / display ----
+        public const string EveryPlay = "EveryPlay";
+        public const string OncePerDay = "OncePerDay";
+        public const string UntilClosed = "UntilClosed";
+        public const string Timed = "Timed";
+        public static readonly TimeSpan RepeatGuard = TimeSpan.FromMinutes(2);
+
+        /// <summary>Unknown/empty values fall back to the default "EveryPlay".</summary>
+        public static string NormalizeFrequency(string v) => string.Equals((v ?? "").Trim(), OncePerDay, StringComparison.OrdinalIgnoreCase) ? OncePerDay : EveryPlay;
+
+        /// <summary>Unknown/empty values fall back to the default "UntilClosed".</summary>
+        public static string NormalizeDisplay(string v) => string.Equals((v ?? "").Trim(), Timed, StringComparison.OrdinalIgnoreCase) ? Timed : UntilClosed;
+
+        /// <summary>TimeoutMs to send: null = Emby web shows an alert box with an OK button that stays until closed.</summary>
+        public static long? TimeoutMs(string display, int seconds) =>
+            NormalizeDisplay(display) == Timed ? Math.Max(5, Math.Min(120, seconds)) * 1000L : (long?)null;
+
+        /// <summary>
+        /// Every-play anti-spam: false if the same start message (session + item) was sent less than 2 min ago
+        /// (resume/restart storms); otherwise records it and returns true. Prunes entries older than the guard.
+        /// </summary>
+        public static bool TryStartGuard(IDictionary<string, DateTime> recent, string sessionId, string itemId, DateTime nowUtc)
+        {
+            var key = (sessionId ?? "") + "|" + (itemId ?? "");
+            foreach (var k in recent.Where(x => nowUtc - x.Value >= RepeatGuard).Select(x => x.Key).ToList()) recent.Remove(k);
+            if (recent.TryGetValue(key, out var last) && nowUtc - last < RepeatGuard) return false;
+            recent[key] = nowUtc;
+            return true;
+        }
+
+        /// <summary>null = send; else the skip reason, depending on frequency.</summary>
+        public static string FrequencyReason(string frequency, IList<SwitchSentEntry> log, string userId, string type, DateTime today,
+            IDictionary<string, DateTime> recentStarts, string sessionId, string itemId, DateTime nowUtc)
+        {
+            if (NormalizeFrequency(frequency) == OncePerDay)
+                return SentToday(log, userId, type, today) ? "already sent today" : null;
+            if (type == Start && !TryStartGuard(recentStarts, sessionId, itemId, nowUtc)) return "same item restarted within 2 min";
+            return null;
+        }
+
         public static int CountToday(IList<SwitchSentEntry> log, DateTime today)
         {
             var day = Day(today);

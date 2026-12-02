@@ -15,7 +15,13 @@ namespace CoveHelper.Configuration
         public string SwitchEndText { get; set; } = "Only {daysText} left until Emby is switched off ({date}). Message the Admin to get your Jellyfin account.";
         public bool SwitchOnStart { get; set; } = true;
         public bool SwitchOnEnd { get; set; } = true;
-        /// <summary>How long the message stays on screen (5–120 s).</summary>
+        /// <summary>"EveryPlay" (default; start message deduped per session+item for 2 min) or "OncePerDay" (per user and message type).
+        /// Configs from 0.3.0-beta.12 have no value and therefore become "EveryPlay".</summary>
+        public string SwitchFrequency { get; set; } = "EveryPlay";
+        /// <summary>"UntilClosed" (default; no TimeoutMs → Emby web shows a box with an OK button) or "Timed" (TimeoutMs = SwitchTimeoutSeconds;
+        /// Emby web 4.10 ignores the value and shows a toast for ~3 s).</summary>
+        public string SwitchDisplay { get; set; } = "UntilClosed";
+        /// <summary>Only for SwitchDisplay = "Timed": requested display time (5–120 s).</summary>
         public int SwitchTimeoutSeconds { get; set; } = 15;
         /// <summary>User ids that never get the message (admins never get it anyway).</summary>
         public string[] SwitchExcludedUserIds { get; set; } = new string[0];
